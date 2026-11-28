@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased: textures from the decompilation's catalogue
+
+What the tool knows about each texture now comes from the Eltale Monsters decompilation: a catalogue its build writes of every image and palette, which the tool ships for the original ROM. It used to come from the tool's own scan of the ROM.
+
+**Fixed**
+- The title cursor is 16 x 11, as the game loads it. The 12th row was the end of a display list.
+- The HUD font is shown on its real palette. The 32 bytes it was paired with aren't loaded by any code.
+- The HUD sheet's second copy, under the enemy marker's palette, is gone. The game draws the sheet on one palette.
+- Your files from 2.0.0 with those three names still build as before, and the report says what changed. One exception: an edit in the old cursor's 12th row, which 2.0.0 wrote over the display list after the cursor, is now refused.
+
+**Changed**
+- CI4 and CI8 textures are saved as palette PNGs: each pixel is the texture's own colour number, so an editor that keeps the palette gives back exactly what you painted. A file without its palette is still read by its colours, as before.
+- `manifest.csv` has five new columns: the catalogue asset each file comes from, how its definition was made, its palette's asset, its stored alpha and how it's shown.
+- Textures whose transparency the game ignores are still shown opaque, as the game draws them. A build keeps their stored alpha bits, and the manifest now says how many are clear.
+
+**New**
+- 9 textures the catalogue holds that 2.0.0 didn't export: 6 item icons and 3 title images.
+- A ROM you built from the decompilation opens with the catalogue its build wrote (the **Catalogue** button, or `--catalogue`), for its textures.
+- When an edit changes bytes another exported file also holds (a window drawn past its image, rows of one table that overlap), the report names that file.
+
 ## 2.0.0: a complete overhaul
 
 This is a new tool, not an update. Version 1 was a pair of command-line scripts: export every texture to a folder, edit some, build a ROM, and only then see the result in an emulator. Version 2 is one page in your browser, with nothing to install, that shows you the game

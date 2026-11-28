@@ -9,7 +9,8 @@ the colours of grey textures, and they don't read `tints.json`.
 It exports every texture from the Japanese ROM of Eltale Monsters as a PNG in named folders. You edit the ones you like, and it puts them back into a new copy
 of the ROM that you can play.
 
-It works on the **original Japanese ROM only**, so the result is still the Japanese game. It doesn't work on my
+It works on the **original Japanese ROM**, so the result is still the Japanese game, and on a ROM you built yourself from the
+Eltale Monsters decompilation, with the catalogue that build wrote (see [A ROM you built](#a-rom-you-built-from-the-decompilation)). It doesn't work on my
 [English translation](https://github.com/CanadaX21/Eltale-English).
 
 No game data comes with this tool. You need your own legally obtained copy of the game.
@@ -95,6 +96,9 @@ Some tips:
   tool asks for `--overwrite` first.
 - **Use subfolders if you like,** such as `brian/` or `town_walls/`. The tool reads them all and ignores their names. That includes the old
   monster folder names from before 1.1.1, like `4_normoon`, so a mod you've already started still builds the same.
+- **Files from 2.0.0 still work.** Three of its files had a mistake, so new exports name them differently: the title cursor (`_16x11_`, it was
+  one row too tall), the HUD font (now on its real palette, `_palD7DBE8`) and the HUD sheet's second copy under the wrong palette (gone: edit
+  the sheet itself). Your old copies still build as before, with one exception: an edit in the old cursor's 12th row, which 2.0.0 wrote over the display list after the cursor, is now refused. The report says what changed.
 - **Fix anything it refuses, then rerun.** One unusable file stops the build and nothing is written, so an edit can't silently go missing. The
   message lists every problem at once.
 - **Checking your edit in the game:** reset the game or load an in-game save. An emulator save state can bring back the old textures, because
@@ -106,22 +110,41 @@ Some tips:
   can't silently go missing.
 - **Colours:**
   - **RGBA16** files (most of the game) take nearly any colour, reduced to 5 bits per channel.
-  - **CI4 and CI8** files can only use the colours already in their palette. A new colour snaps to the closest one and the
-    report counts those pixels. Bright colours can come out quite different, so check the result. Add `--strict` to stop instead.
+  - **CI4 and CI8** files can only use the colours already in their palette. They're saved as palette PNGs, so each pixel is the texture's own
+    colour number: an editor that keeps the palette gives back exactly the numbers you painted. A file saved without its palette is read by its
+    colours instead, and a new colour snaps to the closest one; the report counts those pixels. Bright colours can come out quite different, so
+    check the result. Add `--strict` to stop instead.
   - **I and IA** files are greyscale, so a coloured pixel becomes its brightness.
   - The format is at the end of each file name.
 - **Palettes** can't be edited, because other art may share them. The `palettes` folder is only for reference.
-- **Transparency:** some files are exported opaque because the game ignores their alpha, so erasing pixels there does nothing.
-  The report tells you, and `manifest.csv` notes which files these are.
+- **Transparency:** some textures store transparency the game ignores. Their PNGs show them opaque, as the game draws them, not the
+  stored alpha, and building keeps those stored alpha bits exactly, colour edits included. So erasing pixels there does nothing. The report
+  tells you, and `manifest.csv` says which files these are and how many of their stored bits are clear (`stored_alpha`, `shown`).
 - **Duplicate art:** the same image can be stored in several places, such as a hand texture shared between characters. Only the
   copy you edited changes, and the report lists the others. Add `--all-copies` to change them all.
 
 ## Finding things
 
-- `manifest.csv` lists every texture: address, format, size, palette and what uses it.
-- `coverage.txt` shows what each part of the ROM holds and what the tool can't read.
+- `manifest.csv` lists every texture: address, format, size, palette, what uses it, the decompilation's catalogue asset it comes from, and how
+  it's shown.
+- `coverage.txt` counts the files by where their definition comes from, and lists the few textures the catalogue doesn't hold yet, which the tool
+  defines itself.
 - Most files are named `tex_` plus their address, because nobody has named them yet.
 - Monsters have a folder each, using the English names. NPCs are still grouped by file, not by character.
+
+## A ROM you built from the decompilation
+
+If you build Eltale Monsters from its decompilation, the build also writes a catalogue of every image and palette and where that build put it
+(`build/eltail.jp.catalogue.json`). Give it to both commands with `--catalogue`:
+
+```
+python path/to/export_textures.py "built.z64" --catalogue path/to/eltail.jp.catalogue.json
+python path/to/import_textures.py my_folder --rom "built.z64" --catalogue path/to/eltail.jp.catalogue.json --out my_mod.z64
+```
+
+The tool checks that the catalogue describes that ROM, texture by texture, and says so if it doesn't. File names keep the original ROM's
+addresses, so a folder you made on the original ROM builds on your ROM too: each file goes wherever that build put its texture. A texture your
+build resized, or stored in another format, gets its new size and format in its name. The few textures the tool defines itself are offered only where their bytes are unchanged.
 
 ## Sharing your mod
 
@@ -142,7 +165,8 @@ on it and get exactly the same result.
 ## Known limits
 
 - I've tested this on Windows and Linux, and tested the resulting ROMs in Project64. Real hardware is untested.
-- A few sizes may be wrong: `coverage.txt` lists the files whose bytes overlap.
+- Some textures share bytes with others: a window the game draws past the end of its image, rows of one table that overlap. The report names
+  the other files an edit changes too.
 - Art that the game only builds while running isn't exported.
 
 ## License

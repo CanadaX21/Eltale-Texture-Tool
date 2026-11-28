@@ -59,6 +59,7 @@
     const TT = globalThis.TextureTool, work = new Workspace(), workReady = work.init();
     const mod = { files: [], tints: {}, result: null, importers: {}, edited: new Set(), stamps: '' };
     let origRom = null, texFolder = null, selRow = null, replaceFor = null;
+    let loadedCatalogue = null, texturesOnly = false;      // a catalogue a decomp build wrote, for the ROM it wrote: then the page is textures only
     const keys = new Set();
     const cam = { yaw: 0.45, pitch: 0.12, dist: 330, target: [0, 74, 0] };
 
@@ -68,12 +69,28 @@
     function loadRom(bytes, name, keepOut) {
         const data = C.normalizeRom(bytes);
         const hash = C.sha1(data);
-        if (hash !== C.JP_SHA1) {
-            throw new Error('This is not the original Japanese ROM (its SHA-1 is ' + hash + '), so the addresses here would be wrong. Patched ROMs and Quest 64 are not supported yet.');
+        if (hash !== C.JP_SHA1 && !loadedCatalogue) {
+            throw new Error('This is not the original Japanese ROM (its SHA-1 is ' + hash + '), so the addresses here would be wrong. A ROM a decomp build wrote opens with the catalogue that build wrote: press Catalogue first. Patched ROMs and Quest 64 are not supported.');
         }
+        if (hash === C.JP_SHA1 && loadedCatalogue) { loadedCatalogue = null; $('catName').textContent = ''; }     // the original ROM always opens with the catalogue the page comes with
+        const used = TT.use(data, loadedCatalogue);       // the catalogue's checks: a ROM it doesn't describe stops here, saying what is wrong
         origRom = data;
         rom = data.slice();      // what the view reads: replaced textures are written into this, never into origRom
         mod.importers = {};
+        selRow = null; texFolder = null; replaceFor = null;      // a texture picked in another ROM is not this ROM's
+        resetTextures();
+        texturesOnly = hash !== C.JP_SHA1;
+        document.body.classList.toggle('textures-only', texturesOnly);
+        $('exportWhole').textContent = 'Export all ' + TT.records.length.toLocaleString('en') + ' textures';
+        if (texturesOnly) {         // the viewer reads the original ROM's own addresses, so a modified build gets the Textures tab only
+            const left = used.unavailable.length;
+            $('romName').textContent = name + ' (a modified build: textures only' + (left ? '; ' + left + ' textures this build can’t serve' : '') + ')';
+            $('romName').title = used.unavailable.map(([f, why]) => f + ': ' + why).join('\n');
+            $('open').classList.add('hidden');
+            chooseTextures();
+            workReady.then(() => refreshEdits()).catch(e => console.error(e));
+            return;
+        }
         mem = new C.Mem();
         mem.map(0x206000, rom.subarray(0x869620, 0x86F6F0), 'brian');
         mem.map(0x95AF0, rom.subarray(0x71920, 0x753F0), 'segment1');
@@ -84,6 +101,7 @@
         rsp.setState(ACTOR_STATE);
         rsp.useLighting = $('tLight').classList.contains('on');
         $('romName').textContent = name;
+        $('romName').title = '';
         if (!keepOut) rememberRom(data, name);
         $('open').classList.add('hidden');
         buildModels();
@@ -771,7 +789,7 @@
         row.className = 'btnrow';
         const btn = (label, fn, off, title) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; b.disabled = !!off; if (title) b.title = title; row.append(b); return b; };
         btn('Save this texture', async () => {
-            if (R) save(await TT.writePng(R.w, R.h, TT.decode(rom, R)), R.file, 'image/png');
+            if (R) save(await TT.picturePng(rom, R), R.file, 'image/png');
             else { const img = ModelExport.tileImage(e.tex); save(ModelExport.encodePng(img.w, img.h, img.px), 'tex_' + e.tex.data.hash.toString(16) + '.png', 'image/png'); }
         });
         btn('Replace…', () => { replaceFor = R; $('replaceInput').value = ''; $('replaceInput').click(); }, !R, R ? 'A PNG of the same size. It goes in the working folder; your file stays where it is.' : 'The Texture Tool has no file for this one');
@@ -869,7 +887,7 @@
         $('animCount').textContent = rows.length;
         for (const t of rows) {
             const d = document.createElement('div');
-            d.textContent = t.name ? t.name + ' ' + TT.hex6(t.rom) : TT.hex6(t.rom) + ' ' + t.fmt + t.siz + ' ' + t.w + '×' + t.h;
+            d.textContent = t.name ? t.name + ' ' + TT.hex6(t.key) : TT.hex6(t.key) + ' ' + t.fmt + t.siz + ' ' + t.w + '×' + t.h;
             d.dataset.rom = t.file;
             d.className = t === selRow ? 'sel' : '';
             d.onclick = () => selectRow(t);
@@ -880,7 +898,7 @@
             const c = rgbaCanvas(t.w, t.h, TT.decode(rom, t));
             if (mod.edited.has(t)) c.classList.add('edited');
             const cap = document.createElement('figcaption');
-            cap.textContent = TT.hex6(t.rom) + ' ' + t.w + '×' + t.h;
+            cap.textContent = TT.hex6(t.key) + ' ' + t.w + '×' + t.h;
             fig.append(c, cap);
             fig.onclick = () => selectRow(t);
             fig.ondragover = ev => ev.preventDefault();
@@ -1029,7 +1047,7 @@
         const files = [];
         // Always the original pictures: what you replaced is already in the working folder, and an export's rom.json names the original ROM.
         if (whole) files.push(...await TT.exportAll(origRom, async (i, n) => { say('Exporting ' + i + ' of ' + n + '…'); await new Promise(r => setTimeout(r, 0)); }));
-        else for (const t of rows) files.push([t.file, await TT.writePng(t.w, t.h, TT.decode(origRom, t))]);
+        else for (const t of rows) files.push([t.file, await TT.picturePng(origRom, t)]);
         if (work.dir) {
             for (let i = 0; i < files.length; i++) {
                 await work.writeOut('export/' + folderName + '/' + files[i][0], files[i][1]);
@@ -1243,7 +1261,23 @@
         r.onerror = () => { $('err').textContent = 'Could not read that file.'; };
         r.readAsArrayBuffer(file);
     }
-    $('romInput').onchange = e => { if (e.target.files[0]) openFile(e.target.files[0]); };
+    // each input is emptied once read, so the same file can be chosen again (a refused ROM, then its catalogue, then that ROM)
+    $('romInput').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) openFile(f); };
+    $('catInput').onchange = async e => {
+        const f = e.target.files[0];
+        e.target.value = '';
+        if (!f) return;
+        try {
+            const text = await f.text(), body = text.trim().startsWith('{') ? text : text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
+            let cat;
+            try { cat = JSON.parse(body); } catch { throw new Error(f.name + ' is not a catalogue this tool can read.'); }
+            TT.checkCatalogue(cat);
+            loadedCatalogue = cat;
+            $('catName').textContent = f.name;
+            $('open').classList.remove('hidden');
+            $('err').textContent = 'Catalogue loaded: ' + cat.assets.length + ' assets. Now open the ROM the same build wrote.';
+        } catch (err) { $('open').classList.remove('hidden'); $('err').textContent = err.message; }
+    };
     addEventListener('dragover', e => { e.preventDefault(); $('open').classList.add('drag'); });
     addEventListener('dragleave', () => $('open').classList.remove('drag'));
     addEventListener('drop', e => {
@@ -1296,10 +1330,10 @@
     const oops = text => { const s = $('status'); if (s) s.textContent = 'Something went wrong: ' + text; };
     addEventListener('error', e => oops(e.message));
     addEventListener('unhandledrejection', e => oops(e.reason && e.reason.message ? e.reason.message : String(e.reason)));
-    $('source').onchange = e => { if (rom) chooseSource(e.target.value); e.target.blur(); };
+    $('source').onchange = e => { if (rom && !texturesOnly) chooseSource(e.target.value); e.target.blur(); };
     $('leftTabs').onclick = e => {
         const side = e.target.dataset.side;
-        if (!rom || !side) return;
+        if (!rom || !side || (texturesOnly && side !== 'textures')) return;
         if (side === 'textures') chooseTextures();
         else chooseSource(side === 'maps' ? 'map' : modelSource);
     };

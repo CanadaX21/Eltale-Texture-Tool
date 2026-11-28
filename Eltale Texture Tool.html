@@ -108,6 +108,7 @@ body.map-mode #sourceRow { display:none; }
 body.map-mode #time > *, body.map-mode #tSkel, body.map-mode #tInPlace, body.map-mode #tabBones, #tDoors, #tActors, #tN64, #tSky, #tFog { display:none; }
 body.map-mode #tDoors, body.map-mode #tActors, body.map-mode #tN64, body.map-mode #tSky, body.map-mode #tFog { display:inline-block; }
 body.tex-mode #exportAll { display:none; }
+body.textures-only #leftTabs [data-side=models], body.textures-only #leftTabs [data-side=maps] { display:none; }
 #version { color:var(--dim); font-size:11px; }
 #helpBtn { width:28px; padding:3px 0; }
 #help { position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; z-index:20; }
@@ -136,6 +137,8 @@ body.bare #view { position:fixed; inset:0; }
 <header>
   <b>Eltale Texture Tool</b> <span id="version">2.0.0</span>
   <label class="file primary">Open ROM<input id="romInput" type="file" accept=".z64,.v64,.n64" hidden></label>
+  <label class="file" title="For a ROM a decomp build wrote: load the catalogue the same build wrote (build/eltail.jp.catalogue.json), then open that ROM. The page then has its textures only.">Catalogue<input id="catInput" type="file" accept=".json,.js" hidden></label>
+  <span id="catName"></span>
   <span id="romName"></span>
   <button id="forget" hidden title="Remove the copy of your ROM this browser keeps so it can reopen it">Forget saved ROM</button>
   <button id="buildTop" class="primary" disabled title="A new ROM with your replaced textures and colours">Build ROM</button>
@@ -167,7 +170,7 @@ body.bare #view { position:fixed; inset:0; }
   <button id="frameBtn">Frame</button>
   <button id="tTransparent" title="No background: Save PNG keeps it transparent">Transparent</button>
   <input id="bgColor" type="color" value="#13171c" title="Background colour" aria-label="Background colour">
-  <div id="texBar"><button id="exportWhole">Export all 3,300 textures</button><button id="exportFolder">Export this folder</button></div>
+  <div id="texBar"><button id="exportWhole">Export all textures</button><button id="exportFolder">Export this folder</button></div>
   <button id="savePng">Save PNG</button>
   <button id="exportGlb" title="A model: its skeleton and every animation. A room: its geometry, with doors and entrances as named points. For Blender and most 3D tools.">Export glTF</button>
   <button id="exportObj" title="This pose or room as OBJ, MTL and PNGs in a zip, for tools that take OBJ. No bones, animation or baked lighting.">Export OBJ</button>
@@ -256,10 +259,11 @@ body.bare #view { position:fixed; inset:0; }
   <h3>Change a colour</h3>
   <p>Some textures are grey, and the game colours them. Click one on its model: the Textures tab shows its colours, and you can pick new ones.</p>
   <h3>Your work</h3>
-  <p>The <b>Edits</b> tab lists everything you've changed. Choose a working folder there to keep your work as files on your computer; otherwise it stays in this browser. The <b>Textures</b> tab on the left has all 3,300 textures, including the font and menus.</p>
+  <p>The <b>Edits</b> tab lists everything you've changed. Choose a working folder there to keep your work as files on your computer; otherwise it stays in this browser. The <b>Textures</b> tab on the left has every texture, including the font and menus.</p>
   <button id="helpClose" class="primary">Close</button>
 </div></div>
-<script src="tool/texture_table.js"></script>
+<script src="tool/catalogue_jp.js"></script>
+<script src="tool/texture_defs.js"></script>
 <script src="tool/textures.js"></script>
 <script src="tool/workspace.js"></script>
 <script src="tool/app.js"></script>

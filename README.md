@@ -7,7 +7,7 @@ replace textures, change colours, watch the change appear on the model, and buil
 
 Version 2 is a complete overhaul. If you used the old command-line scripts, see [Coming from version 1](#coming-from-version-1) and the [changelog](CHANGELOG.md).
 
-It works on the **original Japanese ROM only**, so the result is still the Japanese game. It doesn't work on my [English translation](https://github.com/CanadaX21/Eltale-English).
+It works on the **original Japanese ROM**, so the result is still the Japanese game. It doesn't work on my [English translation](https://github.com/CanadaX21/Eltale-English). If you build the game yourself from the Eltale Monsters decompilation, it can change that ROM's textures too: see [A ROM you built](#a-rom-you-built-from-the-decompilation).
 
 No game data comes with this tool. You need your own legally obtained copy of the game.
 
@@ -61,7 +61,7 @@ Every build starts fresh from the original ROM, so to undo something you just ta
 
 ## Every other texture
 
-The **Textures** tab on the left has all 3,300 textures in named folders, including what no model shows, like the font, menus and effects. You can save and replace them the same way, or export them all at once. **Add a folder** in the Edits tab takes a whole folder of edited PNGs, or a zip, as long as they keep the names Export gave them.
+The **Textures** tab on the left has all 3,308 textures in named folders, including what no model shows, like the font, menus and effects. You can save and replace them the same way, or export them all at once. **Add a folder** in the Edits tab takes a whole folder of edited PNGs, or a zip, as long as they keep the names Export gave them.
 
 Filter by folder, file name, ROM offset or what uses a texture.
 
@@ -70,10 +70,10 @@ Filter by folder, file name, ROM offset or what uses a texture.
 - **Size:** width and height must stay the same. A file of the wrong size is refused right away.
 - **Colours in a texture:**
   - **RGBA16** textures (most of the game) take nearly any colour, reduced to 5 bits per channel.
-  - **CI4 and CI8** textures can only use the colours already in their palette. A new colour moves to the closest one, and the report counts those pixels. Bright colours can come out quite different, so check the result. Tick **Stop on new colours** to refuse them instead.
+  - **CI4 and CI8** textures can only use the colours already in their palette. They're saved as palette PNGs, so each pixel is the texture's own colour number, and an editor that keeps the palette gives back exactly what you painted. If your editor saves without the palette, a new colour moves to the closest one, and the report counts those pixels. Bright colours can come out quite different, so check the result. Tick **Stop on new colours** to refuse them instead.
   - **I and IA** textures are grey, so a coloured pixel becomes its brightness. Change their colour as above.
 - **Palettes** can't be edited, because other art may share them.
-- **Transparency:** some textures ignore transparency in the game, so erasing pixels there does nothing. The report tells you.
+- **Transparency:** some textures store transparency the game ignores. Their PNGs show them opaque, as the game draws them, not the stored alpha, and a build keeps those stored alpha bits exactly, even where you change the colours. So erasing pixels there does nothing. The report tells you, and the export's `manifest.csv` lists these files.
 - **Duplicate art:** the same picture can be stored in several places. Only the one you replaced changes, and the report lists the others. Tick **Also change identical copies** to change them all.
 
 ## Look around
@@ -89,6 +89,18 @@ Drag to orbit, right-drag or Shift-drag to pan, scroll to zoom. W, A, S, D or th
 
 [docs/TECHNICAL.md](docs/TECHNICAL.md) has the formats, how each piece was checked against the game, and what isn't there yet.
 
+## A ROM you built from the decompilation
+
+If you build Eltale Monsters from its decompilation, the build also writes a catalogue of every image and palette and where that build put it (`build/eltail.jp.catalogue.json`). Press **Catalogue** at the top and pick that file, then open the ROM the same build wrote.
+
+- The page checks that the catalogue describes that ROM, texture by texture, and says what doesn't match if it doesn't.
+- Then you have its textures: the **Textures** tab, Replace and Build ROM. Models, maps and colour changes need the original ROM's layout, so they stay closed.
+- File names keep the original ROM's offsets, so a mod folder made on the original builds on your ROM too: each file goes wherever your build put its texture.
+- A texture your build resized, or stored in another format, gets its new size and format in its name.
+- Opening the original ROM again goes back to the catalogue the page comes with.
+
+The command-line tool does the same with `--catalogue`.
+
 ## Checking your edit in the game
 
 Reset the game or load an in-game save. An emulator save state can bring back the old textures, because it restores what was already in memory. If your emulator has the ROM open, you may need to close it before saving over that file.
@@ -100,6 +112,8 @@ Please don't share the modded ROM. Share your `import` folder and `tints.json` i
 ## Coming from version 1
 
 Your mod folder still works. Press **Add a folder** in the Edits tab and pick it, or copy it into `import/` in your working folder. The names, offsets and rules haven't changed, and for the same files the page builds the same ROM, byte for byte.
+
+Three files from 2.0.0 had a mistake, so new exports name them differently: the title cursor (`_16x11_`: it was one row too tall), the HUD font (now on its real palette, `_palD7DBE8`) and a second copy of the HUD sheet under the wrong palette (gone: edit the sheet itself). Your old copies still build as they did, with one exception: an edit in the old cursor's 12th row, which 2.0.0 wrote over the display list after the cursor, is now refused. The report says what changed.
 
 The command-line tool is still here, in the [python](python) folder, if you'd rather use it. It needs Python and Pillow, and it doesn't read `tints.json`, so it won't apply colour changes.
 
@@ -121,7 +135,8 @@ The command-line tool is still here, in the [python](python) folder, if you'd ra
 - Flames, spinning props and spell effects aren't drawn in the viewer. You can still change their textures.
 - Rooms show midday. The game changes its lights, sky and fog through the day.
 - Art that the game only builds while running isn't exported.
-- A few texture sizes may be wrong, and NPC folders are grouped by file, not by character.
+- NPC folders are grouped by file, not by character.
+- On a ROM you built from the decompilation, the page has textures only, and colour changes aren't built into it.
 
 ## License
 
