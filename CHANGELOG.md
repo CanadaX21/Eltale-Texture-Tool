@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased: textures from the decompilation's catalogue
+## 2.1.0: textures from the decompilation's catalogue
 
 What the tool knows about each texture now comes from the Eltale Monsters decompilation: a catalogue its build writes of every image and palette, which the tool ships for the original ROM. It used to come from the tool's own scan of the ROM.
 
@@ -8,7 +8,8 @@ What the tool knows about each texture now comes from the Eltale Monsters decomp
 - The title cursor is 16 x 11, as the game loads it. The 12th row was the end of a display list.
 - The HUD font is shown on its real palette. The 32 bytes it was paired with aren't loaded by any code.
 - The HUD sheet's second copy, under the enemy marker's palette, is gone. The game draws the sheet on one palette.
-- Your files from 2.0.0 with those three names still build as before, and the report says what changed. One exception: an edit in the old cursor's 12th row, which 2.0.0 wrote over the display list after the cursor, is now refused.
+- The intro's glowing orb is 64 x 63, as it is stored. Its 64th row was 8 bytes after the image and the first 24 bytes of its palette.
+- Your files from 2.0.0 with those four names still build as before, and the report says what changed. Two exceptions: an edit in the old cursor's 12th row, which 2.0.0 wrote over the display list after the cursor, and an edit in the old orb's 64th row, which it wrote over the orb's palette, are now refused.
 
 **Changed**
 - CI4 and CI8 textures are saved as palette PNGs: each pixel is the texture's own colour number, so an editor that keeps the palette gives back exactly what you painted. A file without its palette is still read by its colours, as before.
@@ -17,6 +18,7 @@ What the tool knows about each texture now comes from the Eltale Monsters decomp
 
 **New**
 - 9 textures the catalogue holds that 2.0.0 didn't export: 6 item icons and 3 title images.
+- The intro's images come from the catalogue too, now that the decompilation types them. 88 textures that no catalogued asset holds yet are still defined by the tool, each with its evidence: the Controller Pak menu's, flames and particles the game's code sets, rows of one menu table, the spells' projectile textures, and a few that raw display lists load.
 - A ROM you built from the decompilation opens with the catalogue its build wrote (the **Catalogue** button, or `--catalogue`), for its textures.
 - When an edit changes bytes another exported file also holds (a window drawn past its image, rows of one table that overlap), the report names that file.
 

@@ -1,6 +1,6 @@
 # Eltale Monsters Texture Tool
 
-Version 2.0.0
+Version 2.1.0
 
 I built this so anyone with the original game can look inside it and change how it looks. Open one page in your browser and you can walk through every model and room of the Japanese ROM of Eltale Monsters,
 replace textures, change colours, watch the change appear on the model, and build a new ROM to play. There's nothing to install.
@@ -91,7 +91,7 @@ Drag to orbit, right-drag or Shift-drag to pan, scroll to zoom. W, A, S, D or th
 
 ## A ROM you built from the decompilation
 
-If you build Eltale Monsters from its decompilation, the build also writes a catalogue of every image and palette and where that build put it (`build/eltail.jp.catalogue.json`). Press **Catalogue** at the top and pick that file, then open the ROM the same build wrote.
+If you build Eltale Monsters from its decompilation, `ninja -f catalogue.ninja build/eltail.jp.catalogue.json` writes a catalogue of every image and palette and where that build put it (`build/eltail.jp.catalogue.json`; the decompilation's `docs/CATALOGUE.md` describes it). Press **Catalogue** at the top and pick that file, then open the ROM the same build wrote.
 
 - The page checks that the catalogue describes that ROM, texture by texture, and says what doesn't match if it doesn't.
 - Then you have its textures: the **Textures** tab, Replace and Build ROM. Models, maps and colour changes need the original ROM's layout, so they stay closed.
@@ -113,7 +113,7 @@ Please don't share the modded ROM. Share your `import` folder and `tints.json` i
 
 Your mod folder still works. Press **Add a folder** in the Edits tab and pick it, or copy it into `import/` in your working folder. The names, offsets and rules haven't changed, and for the same files the page builds the same ROM, byte for byte.
 
-Three files from 2.0.0 had a mistake, so new exports name them differently: the title cursor (`_16x11_`: it was one row too tall), the HUD font (now on its real palette, `_palD7DBE8`) and a second copy of the HUD sheet under the wrong palette (gone: edit the sheet itself). Your old copies still build as they did, with one exception: an edit in the old cursor's 12th row, which 2.0.0 wrote over the display list after the cursor, is now refused. The report says what changed.
+Four files from 2.0.0 had a mistake, so new exports name them differently: the title cursor (`_16x11_`: it was one row too tall), the intro's glowing orb (`_64x63_`: the same), the HUD font (now on its real palette, `_palD7DBE8`) and a second copy of the HUD sheet under the wrong palette (gone: edit the sheet itself). Your old copies still build as they did, with two exceptions: an edit in the old cursor's 12th row, which 2.0.0 wrote over the display list after the cursor, and an edit in the old orb's 64th row, which it wrote over the orb's palette, are now refused. The report says what changed.
 
 The command-line tool is still here, in the [python](python) folder, if you'd rather use it. It needs Python and Pillow, and it doesn't read `tints.json`, so it won't apply colour changes.
 

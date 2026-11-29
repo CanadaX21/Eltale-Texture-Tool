@@ -1,6 +1,6 @@
 # The command-line version
 
-Version 2.0.0
+Version 2.1.0
 
 Since 2.0.0 the main tool is a page you open in your browser: see the [README](../README.md). These scripts are the command-line version, for
 anyone who prefers a terminal or drag and drop. They need Python and Pillow, and they build the same ROM as the page from the same files. They can't change
@@ -96,9 +96,9 @@ Some tips:
   tool asks for `--overwrite` first.
 - **Use subfolders if you like,** such as `brian/` or `town_walls/`. The tool reads them all and ignores their names. That includes the old
   monster folder names from before 1.1.1, like `4_normoon`, so a mod you've already started still builds the same.
-- **Files from 2.0.0 still work.** Three of its files had a mistake, so new exports name them differently: the title cursor (`_16x11_`, it was
-  one row too tall), the HUD font (now on its real palette, `_palD7DBE8`) and the HUD sheet's second copy under the wrong palette (gone: edit
-  the sheet itself). Your old copies still build as before, with one exception: an edit in the old cursor's 12th row, which 2.0.0 wrote over the display list after the cursor, is now refused. The report says what changed.
+- **Files from 2.0.0 still work.** Four of its files had a mistake, so new exports name them differently: the title cursor (`_16x11_`, it was
+  one row too tall), the intro's glowing orb (`_64x63_`, the same), the HUD font (now on its real palette, `_palD7DBE8`) and the HUD sheet's second copy under the wrong palette (gone: edit
+  the sheet itself). Your old copies still build as before, with two exceptions: an edit in the old cursor's 12th row, which 2.0.0 wrote over the display list after the cursor, and an edit in the old orb's 64th row, which it wrote over the orb's palette, are now refused. The report says what changed.
 - **Fix anything it refuses, then rerun.** One unusable file stops the build and nothing is written, so an edit can't silently go missing. The
   message lists every problem at once.
 - **Checking your edit in the game:** reset the game or load an in-game save. An emulator save state can bring back the old textures, because
@@ -134,8 +134,8 @@ Some tips:
 
 ## A ROM you built from the decompilation
 
-If you build Eltale Monsters from its decompilation, the build also writes a catalogue of every image and palette and where that build put it
-(`build/eltail.jp.catalogue.json`). Give it to both commands with `--catalogue`:
+If you build Eltale Monsters from its decompilation, `ninja -f catalogue.ninja build/eltail.jp.catalogue.json` writes a catalogue of every image
+and palette and where that build put it (`build/eltail.jp.catalogue.json`). Give it to both commands with `--catalogue`:
 
 ```
 python path/to/export_textures.py "built.z64" --catalogue path/to/eltail.jp.catalogue.json
