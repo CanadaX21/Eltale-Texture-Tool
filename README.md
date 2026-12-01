@@ -1,6 +1,6 @@
 # Eltale Monsters Texture Tool
 
-Version 2.1.0
+Version 2.2.0
 
 I built this so anyone with the original game can look inside it and change how it looks. Open one page in your browser and you can walk through every model and room of the Japanese ROM of Eltale Monsters,
 replace textures, change colours, watch the change appear on the model, and build a new ROM to play. There's nothing to install.
@@ -113,7 +113,7 @@ Please don't share the modded ROM. Share your `import` folder and `tints.json` i
 
 Your mod folder still works. Press **Add a folder** in the Edits tab and pick it, or copy it into `import/` in your working folder. The names, offsets and rules haven't changed, and for the same files the page builds the same ROM, byte for byte.
 
-Four files from 2.0.0 had a mistake, so new exports name them differently: the title cursor (`_16x11_`: it was one row too tall), the intro's glowing orb (`_64x63_`: the same), the HUD font (now on its real palette, `_palD7DBE8`) and a second copy of the HUD sheet under the wrong palette (gone: edit the sheet itself). Your old copies still build as they did, with two exceptions: an edit in the old cursor's 12th row, which 2.0.0 wrote over the display list after the cursor, and an edit in the old orb's 64th row, which it wrote over the orb's palette, are now refused. The report says what changed.
+Four files from 2.0.0 had a mistake, so new exports name them differently: the title cursor (`_16x11_`: it was one row too tall), the intro's glowing orb (`_64x63_`: the same), the HUD font (now on its real palette, `_palD7DBE8`) and a second copy of the HUD sheet under the wrong palette (gone: edit the sheet itself). Your old copies still build as they did, with two exceptions: an edit in the old cursor's 12th row, which 2.0.0 wrote over the display list after the cursor, and an edit in the old orb's 64th row, which it wrote over the orb's palette, are now refused. The report says what changed. In 2.2.0 two of the Controller Pak menu's files take the shape the decompilation gives them: the up arrow is `_16x15_`, the rows stored (the game draws 22, the last 7 the down arrow's), and the glyph sheet starts 4 bytes earlier, `pak_note_font_DA9BFC_64x204_ci4.png`. Your files with the old names still build as before; an edit in the old arrow's last 7 rows is refused.
 
 The command-line tool is still here, in the [python](python) folder, if you'd rather use it. It needs Python and Pillow, and it doesn't read `tints.json`, so it won't apply colour changes.
 

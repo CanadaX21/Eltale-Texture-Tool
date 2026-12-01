@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased: models and maps from the decompilation's records
+## 2.2.0: models and maps from the decompilation's records
 
 The viewer now finds everything it reads through the catalogue's records: the monster sets, the boss files and their tables, Brian's animations, the NPC files, the maps, their rooms and skies, at the tables, blocks and RAM areas where the build put them, each record read by the layout the decompilation's C types give it. It used to carry the original ROM's addresses itself.
 

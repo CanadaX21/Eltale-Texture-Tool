@@ -1,6 +1,6 @@
 # The command-line version
 
-Version 2.1.0
+Version 2.2.0
 
 Since 2.0.0 the main tool is a page you open in your browser: see the [README](../README.md). These scripts are the command-line version, for
 anyone who prefers a terminal or drag and drop. They need Python and Pillow, and they build the same ROM as the page from the same files. They can't change
@@ -99,6 +99,7 @@ Some tips:
 - **Files from 2.0.0 still work.** Four of its files had a mistake, so new exports name them differently: the title cursor (`_16x11_`, it was
   one row too tall), the intro's glowing orb (`_64x63_`, the same), the HUD font (now on its real palette, `_palD7DBE8`) and the HUD sheet's second copy under the wrong palette (gone: edit
   the sheet itself). Your old copies still build as before, with two exceptions: an edit in the old cursor's 12th row, which 2.0.0 wrote over the display list after the cursor, and an edit in the old orb's 64th row, which it wrote over the orb's palette, are now refused. The report says what changed.
+  In 2.2.0 two of the Controller Pak menu's files take the shape the decompilation gives them: the up arrow is `_16x15_`, the rows stored (the game draws 22, the last 7 the down arrow's), and the glyph sheet starts 4 bytes earlier, `pak_note_font_DA9BFC_64x204_ci4.png`. Your files with the old names still build as before; an edit in the old arrow's last 7 rows is refused.
 - **Fix anything it refuses, then rerun.** One unusable file stops the build and nothing is written, so an edit can't silently go missing. The
   message lists every problem at once.
 - **Checking your edit in the game:** reset the game or load an in-game save. An emulator save state can bring back the old textures, because
@@ -171,7 +172,7 @@ on it and get exactly the same result.
 
 ## License
 
-The tool's code is under the [MIT License](LICENSE), so you can use, change and share it, as long as you keep the license and
+The tool's code is under the [MIT License](../LICENSE), so you can use, change and share it, as long as you keep the license and
 copyright notice. That covers this tool only. Eltale Monsters and its art, including anything you export from it, belong to their
 rights holders.
 
