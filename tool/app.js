@@ -1,8 +1,8 @@
 // The viewer page: opens your ROM, loads a model and one animation at a time as the game does, plays it.
-// Brian: mesh and tables at ROM 0x869620 -> RAM 0x80206000 (func_80003350); animation banks from gBrianAnimRom (ROM
-// 0x56B98) -> RAM 0x80200000 (LoadBrianAnimation). Monsters: a set's whole file from gMonsterSets (ROM 0x56DA0) ->
-// RAM 0x8020E6F0 (LoadMonsterSet). Bosses: one file per boss -> RAM 0x802A7BC0 (LoadMapBoss), their tables in the cutscene
-// bank (model_core.js BOSSES). Segment 1 at ROM 0x71920 -> RAM 0x80095AF0 for all.
+// Every address comes from the open ROM's catalogue (its records: model_core.js setCatalogue): Brian's mesh and tables
+// (block brian_model, func_80003350); his animation files (gBrianAnimRom) into the brian_anim region (LoadBrianAnimation);
+// a monster set's whole file (gMonsterSets) into the monster_file region (LoadMonsterSet); a boss's file (gBossFiles) into
+// the boss_file region (LoadMapBoss), its tables in the resident bank (model_core.js bosses()); segment 1 in its region.
 (function () {
     'use strict';
     const C = globalThis.ModelCore;
@@ -32,7 +32,9 @@
     // Run: 31, the stick at full (want = 2).
     const BRIAN_RATES = { 1: { rate: 10, note: '3-24 by stick' }, 2: { rate: 31, note: 'up to 31 by stick' } };
 
-    const MON_BASE = 0x8020E6F0, STATS_SIZE = 0x38, BRIAN_SCALE = 0.07;     // Brian's actor scale (read from RAM)
+    const BRIAN_SCALE = 0.07;     // Brian's actor scale (read from RAM)
+    // From the open ROM's catalogue: where a monster set's file loads (the monster_file region) and a monster's base record's size.
+    const monBase = () => C.region('monster_file').start, statsSize = () => C.layouts().MonsterBaseData.size;
     // src/9D50.c: walk and hurt play at 10 in a normal battle, 1 in a boss battle (gBattleState 0x100). Attacks are 1.
     const MONSTER_FAST_RATE = 10;
     // Labels only, by model ID. The ROM's own names are Japanese.
@@ -79,12 +81,21 @@
         mod.importers = {};
         selRow = null; texFolder = null; replaceFor = null;      // a texture picked in another ROM is not this ROM's
         resetTextures();
-        texturesOnly = hash !== C.JP_SHA1;
+        // The models and maps read the game's records from the open ROM's own catalogue (schema 3): the page's for the original ROM,
+        // the one a decomp build wrote for its ROM. A catalogue without records (schema 2), or whose records do not hold this ROM's
+        // bytes, leaves the Textures tab only: no address of the original ROM stands in for them.
+        let noRecords = '';
+        try {
+            C.setCatalogue(loadedCatalogue || globalThis.ELTALE_CATALOGUE);
+            const bad = C.checkRecords(data);
+            if (bad.length) noRecords = 'its records do not hold this ROM’s bytes: ' + bad.slice(0, 4).join(', ') + (bad.length > 4 ? '…' : '');
+        } catch (e) { noRecords = e.message; }
+        texturesOnly = !!noRecords;
         document.body.classList.toggle('textures-only', texturesOnly);
         $('exportWhole').textContent = 'Export all ' + TT.records.length.toLocaleString('en') + ' textures';
-        if (texturesOnly) {         // the viewer reads the original ROM's own addresses, so a modified build gets the Textures tab only
-            const left = used.unavailable.length;
-            $('romName').textContent = name + ' (a modified build: textures only' + (left ? '; ' + left + ' textures this build can’t serve' : '') + ')';
+        const modified = hash !== C.JP_SHA1, left = used.unavailable.length;
+        if (texturesOnly) {
+            $('romName').textContent = name + ' (textures only: ' + noRecords + (left ? '; ' + left + ' textures this build can’t serve' : '') + ')';
             $('romName').title = used.unavailable.map(([f, why]) => f + ': ' + why).join('\n');
             $('open').classList.add('hidden');
             chooseTextures();
@@ -92,16 +103,17 @@
             return;
         }
         mem = new C.Mem();
-        mem.map(0x206000, rom.subarray(0x869620, 0x86F6F0), 'brian');
-        mem.map(0x95AF0, rom.subarray(0x71920, 0x753F0), 'segment1');
-        mem.seg[1] = 0x95AF0;
-        mem.map(C.BOSSES.bankRam, rom.subarray(C.BOSSES.bankRom, C.BOSSES.bankEnd), 'cutscenebank');
+        const brian = C.block('brian_model'), seg1 = C.block('segment1_gfx'), B = C.bosses();
+        mem.map(brian.vram & 0x1FFFFFFF, rom.subarray(brian.rom, brian.end), 'brian');
+        mem.map(C.region('segment1').start & 0x1FFFFFFF, rom.subarray(seg1.rom, seg1.end), 'segment1');
+        mem.seg[1] = C.region('segment1').start & 0x1FFFFFFF;
+        mem.map(B.bankRam, rom.subarray(B.bankRom, B.bankEnd), 'cutscenebank');
         rsp = new C.Rsp(mem);
         mainMem = mem; mainRsp = rsp;
         rsp.setState(ACTOR_STATE);
         rsp.useLighting = $('tLight').classList.contains('on');
-        $('romName').textContent = name;
-        $('romName').title = '';
+        $('romName').textContent = name + (modified ? ' (a decomp build, read through the catalogue it wrote' + (left ? '; ' + left + ' textures this build can’t serve' : '') + ')' : '');
+        $('romName').title = modified && left ? used.unavailable.map(([f, why]) => f + ': ' + why).join('\n') : '';
         if (!keepOut) rememberRom(data, name);
         $('open').classList.add('hidden');
         buildModels();
@@ -115,14 +127,16 @@
 
     /** Every model the open ROM offers. A monster's data is reachable only once its set's file is mapped, so this reads the ROM. */
     function buildModels() {
-        models = [{ kind: 'brian', name: 'Brian', places: [], maps: [], ram: 0x80206064 }];
+        // Brian's animation table: the word gBrianAnims holds (its link names gBrianModelAnims, in his model's block)
+        models = [{ kind: 'brian', name: 'Brian', places: [], maps: [], ram: u32(C.table('gBrianAnims').rom) }];
         const where = C.monsterLocations(rom), placeName = m => C.BATTLE_PLACES[m] || 'map ' + m;
+        const T = C.table('gMonsterSets'), MS = C.layouts().MonsterSet, base = monBase(), size = statsSize();
         MONSTER_NAMES.forEach((names, set) => {
-            const row = 0x56DA0 + set * 20, start = u32(row), end = u32(row + 4), table = u32(row + 8), stats = u32(row + 12);
-            const tableRom = table - MON_BASE + start;
+            const row = T.rom + set * MS.size, start = u32(row + MS.fileStart), end = u32(row + MS.fileEnd), table = u32(row + MS.anims), stats = u32(row + MS.baseStats);
+            const tableRom = table - base + start;
             names.forEach((name, id) => {
                 models.push({
-                    kind: 'monster', name, id, set, start, end, stats, table, rec: stats + id * STATS_SIZE,
+                    kind: 'monster', name, id, set, start, end, stats, table, rec: stats + id * size,
                     maps: where[set + '/' + id] || [],
                     places: C.WALKTHROUGH.flat().filter(mp => (where[set + '/' + id] || []).includes(mp)).map(placeName),
                     animsAddr: u32(tableRom + id * 4),
@@ -139,12 +153,12 @@
 
     /** Bosses come from the cutscene bank, which is mapped whatever is selected. */
     function buildBosses() {
-        const B = C.BOSSES;
+        const B = C.bosses(), L = C.layouts(), MB = L.MonsterBaseData, BF = L.bossFile, BP = L.BossPlacement;
         B.names.forEach((name, n) => {
-            const rec = B.base + n * STATS_SIZE, id = mem.s16(rec + 2);
+            const rec = B.base + n * MB.size, id = mem.s16(rec + MB.monsterID);
             models.push({
-                kind: 'boss', name, number: n, id, rec, start: mem.u32(B.files + n * 8), end: mem.u32(B.files + n * 8 + 4),
-                animsAddr: mem.u32(B.tables + id * 4), places: [B.places[n]], map: mem.u16(B.placements + n * 0x18), room: mem.u16(B.placements + n * 0x18 + 2), maps: [],
+                kind: 'boss', name, number: n, id, rec, start: mem.u32(B.files + n * BF.size + BF.fileStart), end: mem.u32(B.files + n * BF.size + BF.fileEnd),
+                animsAddr: mem.u32(B.tables + id * 4), places: [B.places[n]], map: mem.u16(B.placements + n * BP.size + BP.bossMap), room: mem.u16(B.placements + n * BP.size + BP.bossSubmap), maps: [],
             });
         });
     }
@@ -217,7 +231,7 @@
         });
     }
 
-    /** As LoadMonsterSet: the set's whole file at 0x8020E6F0, its pointers already absolute. */
+    /** As LoadMonsterSet: the set's whole file at the monster_file region's start, its pointers already absolute. */
     function selectModel(m) {
         chosen = m;
         lastOf[m.kind] = m;
@@ -249,24 +263,26 @@
                 note: [i === 0 ? 'idle' : i === 1 ? 'walk' : '', i && m.talkAnims.has(i) ? 'talk' : ''].filter(Boolean).join(', '),
             }));
         } else if (m.kind === 'brian') {
-            const table = u32(0x80055D40 - 0x7FFFF400);
+            // gBrianAnims: the word naming his animation table (AnimEntry records); gBrianAnimRom: each animation's file in ROM
+            const L = C.layouts(), table = u32(C.table('gBrianAnims').rom), files = C.table('gBrianAnimRom');
             animList = [];
-            for (let i = 0; i < 30; i++) {
-                const start = u32(0x56B98 + i * 8), end = u32(0x56B98 + i * 8 + 4), a = table + i * 12;
+            for (let i = 0; i < files.count; i++) {
+                const f = files.rom + i * L.RomRange.size, start = u32(f + L.RomRange.start), end = u32(f + L.RomRange.end), a = table + i * L.AnimEntry.size;
                 const r = BRIAN_RATES[i] || { rate: 1 };
-                animList.push({ id: i, bankStart: start, bankEnd: end, entryAddr: a, count: mem.s16(a), frames: mem.s16(a + 2), note: BRIAN_ANIM_NOTES[i], rate: r.rate, rateNote: r.note });
+                animList.push({ id: i, bankStart: start, bankEnd: end, entryAddr: a, count: mem.s16(a + L.AnimEntry.count), frames: mem.s16(a + L.AnimEntry.frames), note: BRIAN_ANIM_NOTES[i], rate: r.rate, rateNote: r.note });
             }
         } else {
-            const isBoss = m.kind === 'boss', base = isBoss ? C.BOSSES.fileRam : MON_BASE & 0x1FFFFFFF;
+            const isBoss = m.kind === 'boss', base = isBoss ? C.bosses().fileRam : monBase() & 0x1FFFFFFF;
             mem.map(base, rom.subarray(m.start, m.end), isBoss ? 'bossfile' : 'monsters');
-            const rec = m.rec, hurt = mem.u16(rec + 0x28);
-            m.scale = mem.f32(rec + 0x20);
-            // src/9D50.c: 0 and 1 are set directly (idle, walk), hurt comes from the base record, and the rest from the
-            // monster's AI options (base +0x2C count, +0x30 table of 0x18 B: +8 anim, +0xA next, +0xC recover).
+            const MB = C.layouts().MonsterBaseData, AI = C.layouts().EnemyAIOption;
+            const rec = m.rec, hurt = mem.u16(rec + MB.hitAnim);
+            m.scale = mem.f32(rec + MB.modelScale);
+            // src/9D50.c: 0 and 1 are set directly (idle, walk), hurt comes from the base record (hitAnim), and the rest from the
+            // monster's AI options (aiScriptNumber of EnemyAIOption at aiOptions: anim, next_anim, recover_anim).
             const roles = new Map([[0, 'idle'], [1, 'walk'], [hurt, 'hurt']]);
-            for (let i = 0, n = mem.u16(rec + 0x2C), t = mem.u32(rec + 0x30); i < n; i++) {
-                [[8, 'attack'], [0xA, 'attack: hold'], [0xC, 'attack: recover']].forEach(([o, role]) => {
-                    const v = mem.s16(t + i * 0x18 + o);
+            for (let i = 0, n = mem.u16(rec + MB.aiScriptNumber), t = mem.u32(rec + MB.aiOptions); i < n; i++) {
+                [[AI.anim, 'attack'], [AI.next_anim, 'attack: hold'], [AI.recover_anim, 'attack: recover']].forEach(([o, role]) => {
+                    const v = mem.s16(t + i * AI.size + o);
                     if (v >= 0 && !roles.has(v)) roles.set(v, role);
                 });
             }
@@ -315,7 +331,7 @@
     }
 
     function compileRoom() {
-        const V = mapView, r = V.rsp, alpha = rom[0x80060C88 - 0x7FFFF400 + V.m.map];
+        const V = mapView, r = V.rsp, alpha = rom[C.table('gPropAlpha').rom + V.m.map];
         r.useLighting = $('tLight').classList.contains('on');
         r.lights = testLights || V.lights;
         const look = testLook || viewAxes();
@@ -500,11 +516,11 @@
         for (const d of $('anims').children) d.style.display = !q || d.textContent.toLowerCase().includes(q) ? '' : 'none';
     }
 
-    /** Brian's LoadBrianAnimation: his bank at 0x80200000. A monster's keys are already in its set's file. */
+    /** Brian's LoadBrianAnimation: his bank at the brian_anim region's start. A monster's keys are already in its set's file. */
     function selectAnim(id) {
         chosen.lastAnim = id;
         const a = animList[id];
-        if (a.bankStart) mem.map(0x200000, rom.subarray(a.bankStart, a.bankEnd), 'animbank');
+        if (a.bankStart) mem.map(C.region('brian_anim').start & 0x1FFFFFFF, rom.subarray(a.bankStart, a.bankEnd), 'animbank');
         const entry = C.readAnimEntry(mem, a.entryAddr);
         model = { entry, parts: C.readParts(mem, entry) };
         current = a;
@@ -522,15 +538,15 @@
         p.textContent = '';
         const add = (k, v) => { const t = document.createElement('dt'); t.textContent = k; const d = document.createElement('dd'); d.textContent = v; p.append(t, d); };
         if (m.kind === 'brian') {
-            add('Mesh ROM', '0x869620-0x86F6F0');
-            add('Mesh RAM', '0x80206000');
+            add('Mesh ROM', hex(C.block('brian_model').rom) + '-' + hex(C.block('brian_model').end));
+            add('Mesh RAM', hex(C.block('brian_model').vram));
             add('Bank ROM', hex(current.bankStart) + '-' + hex(current.bankEnd));
-            add('Bank RAM', '0x80200000');
+            add('Bank RAM', hex(C.region('brian_anim').start));
         } else if (m.kind === 'npc') {
             add('Found in', m.places.join(', '));
             add('Placed', m.users.length + (m.users.length === 1 ? ' time' : ' times'));
             add('First at', 'map ' + m.users[0].map + ' room ' + m.users[0].room + ' #' + m.users[0].index);
-            add('Model in', m.blob ? 'NPC blob ' + m.area + ' ' + hex(m.blob[0]) + '-' + hex(m.blob[1]) : m.shannon ? 'Shannon 0xA70350-0xA77F10' : 'held objects');
+            add('Model in', m.blob ? 'NPC blob ' + m.area + ' ' + hex(m.blob[0]) + '-' + hex(m.blob[1]) : m.shannon ? 'Shannon ' + hex(C.block('shannon_actor').rom) + '-' + hex(C.block('shannon_actor').end) : 'held objects');
             add('Model RAM', hex(m.md));
             add('Game scale', m.scale.toFixed(3));
         } else if (m.kind === 'boss') {
@@ -539,14 +555,14 @@
             add('Map / room', m.map + ' / ' + m.room);
             add('Model ID', m.id);
             add('File ROM', hex(m.start) + '-' + hex(m.end));
-            add('File RAM', hex(0x80000000 + C.BOSSES.fileRam));
+            add('File RAM', hex(0x80000000 + C.bosses().fileRam));
             add('Game scale', m.scale.toFixed(3));
         } else {
             add('Found in', m.places.join(', '));
             add('ROM set', m.set);
             add('Model ID', m.id);
             add('Set file ROM', hex(m.start) + '-' + hex(m.end));
-            add('Set file RAM', hex(MON_BASE));
+            add('Set file RAM', hex(monBase()));
             add('Game scale', m.scale.toFixed(3));
         }
         add('Animation', current.id);
@@ -604,12 +620,12 @@
         if (cache[table]) return cache[table];
         let high = -1;
         for (const a of animList) {
-            if (a.bankStart) mem.map(0x200000, rom.subarray(a.bankStart, a.bankEnd), 'animbank');
+            if (a.bankStart) mem.map(C.region('brian_anim').start & 0x1FFFFFFF, rom.subarray(a.bankStart, a.bankEnd), 'animbank');
             const e = C.readAnimEntry(mem, a.entryAddr);
             if (e.dlistsAddr !== table) continue;
             for (const p of C.readParts(mem, e)) for (const d of ModelExport.partLists(mem, p)) high = Math.max(high, d);
         }
-        if (current && current.bankStart) mem.map(0x200000, rom.subarray(current.bankStart, current.bankEnd), 'animbank');
+        if (current && current.bankStart) mem.map(C.region('brian_anim').start & 0x1FFFFFFF, rom.subarray(current.bankStart, current.bankEnd), 'animbank');
         const out = cache[table] = [];
         for (let i = 0; i <= high; i++) out.push(mem.u32(table + i * 4));
         return out;
@@ -703,14 +719,14 @@
         R.useLighting = false;
         try {
             for (const a of animList) {
-                if (a.bankStart) mem.map(0x200000, rom.subarray(a.bankStart, a.bankEnd), 'animbank');
+                if (a.bankStart) mem.map(C.region('brian_anim').start & 0x1FFFFFFF, rom.subarray(a.bankStart, a.bankEnd), 'animbank');
                 const e = C.readAnimEntry(mem, a.entryAddr);
                 for (const p of C.readParts(mem, e)) for (const d of ModelExport.partLists(mem, p)) {
                     const addr = mem.u32(e.dlistsAddr + d * 4);
                     if (addr && !done.has(addr)) { done.add(addr); R.run(addr); }
                 }
             }
-        } finally { if (current && current.bankStart) mem.map(0x200000, rom.subarray(current.bankStart, current.bankEnd), 'animbank'); }
+        } finally { if (current && current.bankStart) mem.map(C.region('brian_anim').start & 0x1FFFFFFF, rom.subarray(current.bankStart, current.bankEnd), 'animbank'); }
         noteTextures(R.batches, mem);
     }
 
@@ -1403,7 +1419,7 @@
         r.useLighting = $('tLight').classList.contains('on');
         r.lights = V.lights;
         r.lookX = look.slice(0, 3); r.lookY = look.slice(3, 6);
-        const out = C.compileRoom(V.mem, r, V.h, V.room, rom[0x80060C88 - 0x7FFFF400 + V.m.map]);
+        const out = C.compileRoom(V.mem, r, V.h, V.room, rom[C.table('gPropAlpha').rom + V.m.map]);
         const tris = r.captured.slice();
         const p = new C.Rsp(V.mem);
         p.capture = true;
@@ -1486,11 +1502,11 @@
     function modelForExport() {
         const m = chosen;
         const anims = animList.map(a => ({
-            prep: a.bankStart ? () => mem.map(0x200000, rom.subarray(a.bankStart, a.bankEnd), 'animbank') : () => {},
+            prep: a.bankStart ? () => mem.map(C.region('brian_anim').start & 0x1FFFFFFF, rom.subarray(a.bankStart, a.bankEnd), 'animbank') : () => {},
             addr: a.entryAddr, rate: a.rate, name: String(a.id).padStart(2, '0') + (a.note ? ' ' + a.note : ''),
         }));
         const out = ModelExport.buildModel({ mem, anims, state: ACTOR_STATE, flags: inPlace ? 1 : 0, scale: m.kind === 'brian' ? BRIAN_SCALE : m.scale, name: m.name });
-        if (current.bankStart) mem.map(0x200000, rom.subarray(current.bankStart, current.bankEnd), 'animbank');     // the one on screen
+        if (current.bankStart) mem.map(C.region('brian_anim').start & 0x1FFFFFFF, rom.subarray(current.bankStart, current.bankEnd), 'animbank');     // the one on screen
         return out;
     }
     function exportGlb() {
@@ -1582,7 +1598,7 @@
             try {
                 const m = new C.Mem();
                 m.map(0, new Uint8Array(x.response), 'rdram');
-                m.seg[1] = 0x95AF0;
+                m.seg[1] = C.region('segment1').start & 0x1FFFFFFF;
                 const r = new C.Rsp(m);
                 r.run(parseInt(q.get('dl'), 16));
                 testFrame = r.batches;

@@ -94,7 +94,7 @@ Drag to orbit, right-drag or Shift-drag to pan, scroll to zoom. W, A, S, D or th
 If you build Eltale Monsters from its decompilation, `ninja -f catalogue.ninja build/eltail.jp.catalogue.json` writes a catalogue of every image and palette and where that build put it (`build/eltail.jp.catalogue.json`; the decompilation's `docs/CATALOGUE.md` describes it). Press **Catalogue** at the top and pick that file, then open the ROM the same build wrote.
 
 - The page checks that the catalogue describes that ROM, texture by texture, and says what doesn't match if it doesn't.
-- Then you have its textures: the **Textures** tab, Replace and Build ROM. Models, maps and colour changes need the original ROM's layout, so they stay closed.
+- Then you have its textures (the **Textures** tab, Replace and Build ROM) and its models and maps, read where your build put them: the catalogue also says where the game's tables and records are. Colour changes name the original ROM's display lists, so they aren't built into your ROM.
 - File names keep the original ROM's offsets, so a mod folder made on the original builds on your ROM too: each file goes wherever your build put its texture.
 - A texture your build resized, or stored in another format, gets its new size and format in its name.
 - Opening the original ROM again goes back to the catalogue the page comes with.
@@ -136,7 +136,7 @@ The command-line tool is still here, in the [python](python) folder, if you'd ra
 - Rooms show midday. The game changes its lights, sky and fog through the day.
 - Art that the game only builds while running isn't exported.
 - NPC folders are grouped by file, not by character.
-- On a ROM you built from the decompilation, the page has textures only, and colour changes aren't built into it.
+- On a ROM you built from the decompilation, colour changes aren't built into it. A catalogue without records (schema 2, written by the decompilation before it had them) opens the textures only.
 
 ## License
 

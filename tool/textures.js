@@ -5,7 +5,7 @@
 (function (root) {
     'use strict';
     const DEFS = root.TEXTURE_DEFS, SHIPPED = root.ELTALE_CATALOGUE;
-    const JP_SHA1 = '4161b5c100ec82b0241b20ca8f81366e23564ccb', SCHEMAS = [2];
+    const JP_SHA1 = '4161b5c100ec82b0241b20ca8f81366e23564ccb', SCHEMAS = [2, 3];
     const PRESENTATION = { name: '', name_source: '', users: '', also: '', rm: '', source: '', note: '', pal_src: '', clear0: false, opaque: false };
 
     const hex6 = v => v.toString(16).toUpperCase().padStart(6, '0');
@@ -96,7 +96,8 @@
             if (!ok) throw new CatalogueError(`This catalogue is damaged: asset ${obj(a) ? a.id : '?'}.`);
             seen.add(a.id);
         }
-        for (const r of cat.references) if (!obj(r) || !seen.has(r.asset) || !str(r.offset)) throw new CatalogueError(`This catalogue is damaged: a reference of ${obj(r) ? r.asset : '?'}.`);
+        // schema 3: a table entry that starts in no asset (a parallel table's view) has asset null and names where it starts
+        for (const r of cat.references) if (!obj(r) || !(seen.has(r.asset) && str(r.offset) || r.asset === null && r.by === 'table' && obj(r.start) && obj(r.drawn))) throw new CatalogueError(`This catalogue is damaged: a reference of ${obj(r) ? r.asset : '?'}.`);
     }
 
     /** The catalogue's identity: SHA-1 of its assets' build layer and formats, in identity order (texture_catalogue.fingerprint). */
@@ -126,9 +127,15 @@
         return `${name.slice(0, m.index)}_${m[1]}_${w}x${h}_${fmt.toLowerCase()}${siz}${m[6] && fmt === 'CI' ? '_pal' + m[6] : ''}.png`;
     }
 
+    /** The catalogue's reference for a table entry that starts in no asset (schema 3): { table, entry } -> the reference, or null (texture_catalogue.view_of). */
+    function viewOf(cat, view) {
+        for (const r of cat.references || []) if (r.asset === null && r.by === 'table' && r.in.symbol === view.table && r.entry === view.entry) return r;
+        return null;
+    }
+
     function join(cat, defs, rom, shipped, original) {
         const A = new Map(cat.assets.map(a => [a.id, a])), refs = new Map(), ship = new Map((shipped ? shipped.assets : []).map(a => [a.id, a]));
-        for (const r of cat.references) { if (!refs.has(r.asset)) refs.set(r.asset, []); refs.get(r.asset).push(r); }
+        for (const r of cat.references) { if (r.asset === null) continue; if (!refs.has(r.asset)) refs.set(r.asset, []); refs.get(r.asset).push(r); }
         const refsOf = id => refs.get(id) || [];
         const records = [], unavailable = [];
         const paletteOf = (row, t, a) => {
@@ -153,13 +160,24 @@
         for (const row of [...defs.rows, ...(defs.new_rows || [])]) {
             const t = { ...PRESENTATION };
             for (const k of [...Object.keys(PRESENTATION), 'file', 'folder']) if (k in row) t[k] = row[k];
-            Object.assign(t, { pal: null, pal_key: null, pal_n: 0, palette_asset: '', palette_given: '', overlaps: [], retired: null, isNew: !!row.new });
+            Object.assign(t, { pal: null, pal_key: null, pal_n: 0, palette_asset: '', palette_given: '', overlaps: [], retired: null, isNew: !!row.new, view: '' });
             const d = row.definition;
             try {
                 if (d.supplement) {
                     const s = d.supplement;
                     if (!spanOk(rom, s.rom, s.row_bytes * s.h, s.sha1)) throw new Unavailable(`not found unchanged at its original offset 0x${s.rom.toString(16).toUpperCase()} in this ROM`);
                     Object.assign(t, { rom: s.rom, key: s.rom, fmt: s.fmt, siz: s.siz, w: s.w, h: s.h, rb: s.row_bytes, asset: '', definition: 'supplement', evidence: s.evidence, overlaps: s.overlaps || [], ram: original ? row.ram || 0 : 0 });
+                } else if (d.view) {
+                    // a table entry that starts in no catalogued asset (schema 3, a parallel table's view): where it starts and the size the
+                    // code draws it at, from the catalogue's reference; its bytes are those of the assets it reaches
+                    const v = viewOf(cat, d.view), w = (shipped && viewOf(shipped, d.view)) || v;
+                    if (!v || !v.start.rom) throw new Unavailable(`the catalogue has no view ${d.view.table}[${d.view.entry}]`);
+                    const dr = v.drawn;
+                    Object.assign(t, { rom: hx(v.start.rom), key: hx(w.start.rom), fmt: dr.fmt, siz: dr.bits, w: dr.width, h: dr.height, rb: rowBytesOf(dr.width, dr.bits), asset: '',
+                        view: `${d.view.table}[${d.view.entry}]`, definition: "catalogue: a table entry at its parallel table's size", overlaps: [...(v.reaches || [])],
+                        evidence: `${d.view.table}[${d.view.entry}] (${v.in.file}) starts at ${v.start.symbol} and is drawn at its parallel table's size` });
+                    const vram = hx(v.start.vram || 0), base = hx(w.start.vram || 0);
+                    t.ram = !row.ram ? 0 : vram === base ? row.ram : base && row.ram === base ? vram : 0;
                 } else {
                     const a = A.get(d.asset);
                     if (!a || a.kind !== 'texture') throw new Unavailable(`the catalogue has no texture ${d.asset}`);
@@ -177,7 +195,10 @@
                             throw new Unavailable(`no reference in this catalogue draws its ${d.fmt}${d.siz} ${d.w}x${d.h} window at +0x${off.toString(16).toUpperCase()}`);
                         Object.assign(t, { fmt: d.fmt, siz: d.siz, w: d.w, h: d.h, rb: d.row_bytes, definition: 'catalogue: a drawn window' });
                     } else if (d.use === 'window') {
-                        if (!f.width || d.w > f.width || d.h > f.height) throw new Unavailable(`its ${d.w}x${d.h} window no longer fits ${a.id}`);
+                        // the top-left w x h of the stored image, or from its row "row" down (a frame of a strip the code steps through)
+                        const first = d.row || 0;
+                        if (!f.width || d.w > f.width || first + d.h > f.height) throw new Unavailable(`its ${d.w}x${d.h} window no longer fits ${a.id}`);
+                        off = first * f.row_bytes;
                         Object.assign(t, { fmt: f.fmt, siz: f.bits, w: d.w, h: d.h, rb: f.row_bytes, definition: 'tool: a window of the stored image' });
                     } else throw new Unavailable(`unknown definition ${d.use}`);
                     Object.assign(t, { rom: hx(a.build.rom) + off, key: hx(a.original.rom) + off, asset: a.id, evidence: d.evidence || '' });
@@ -224,6 +245,7 @@
         if (!catalogue && sha !== JP_SHA1) throw new CatalogueError(`This is not the original Japanese ROM (its SHA-1 is ${sha}). For a ROM a decomp build wrote, load the catalogue that build wrote (build/eltail.jp.catalogue.json). A ROM this tool built, or a patched ROM, is not a starting point.`);
         const build = checkRom(cat, romBytes, sha);
         build.fingerprint = fingerprint(cat);
+        build.schema = cat.schema;
         const j = join(cat, DEFS, romBytes, SHIPPED, sha === JP_SHA1);
         const toolBad = j.unavailable.filter(u => u[1].includes('not found unchanged at its original offset'));
         // only with the catalogue the tool ships: a decomp build's own catalogue may describe a build that changed bytes no asset holds
@@ -499,7 +521,7 @@
             if (t.clear0) shown.push('colour 0 transparent, as drawn');
             lines.push(['0x' + hex6(t.key), t.file, t.folder, t.name, t.name_source, '0x' + hex6(t.rom), t.ram ? '0x' + t.ram.toString(16).toUpperCase().padStart(8, '0') : '', t.fmt + t.siz, t.w, t.h, rowBytes(t), raw.length,
                 t.pal !== null ? '0x' + hex6(t.pal) : '', t.pal_src || (t.fmt === 'CI' ? 'none found' : ''), md5(raw), t.users, t.also, t.rm, t.source, t.note,
-                t.asset || 'supplement', t.definition + (t.palette_given === 'tool' && t.asset ? '; palette: the tool\'s' : ''), t.palette_asset,
+                t.asset || t.view || 'supplement', t.definition + (t.palette_given === 'tool' && t.asset ? '; palette: the tool\'s' : ''), t.palette_asset,
                 sa && sa[0] ? (sa[0] === sa[1] ? `all ${sa[1]} 0` : `${sa[0]} of ${sa[1]} 0`) : '', shown.join('; ')].map(csvCell).join(','));
         }
         return lines.join('\r\n') + '\r\n';
@@ -508,7 +530,7 @@
     function romJson() {
         const b = S.build;
         return JSON.stringify({ rom: b.kind === 'original' ? 'the original Japanese ROM' : 'a modified build', sha1: b.sha1, ids_are_offsets_in: 'the original Japanese ROM', original_rom_sha1: JP_SHA1,
-            catalogue: { schema: SCHEMAS[0], fingerprint: b.fingerprint, assets: b.assets, moved: b.moved, changed: b.changed } }, null, 1);
+            catalogue: { schema: b.schema, fingerprint: b.fingerprint, assets: b.assets, moved: b.moved, changed: b.changed } }, null, 1);
     }
 
     /** The palette blocks the export draws as swatches: [file name, colours]. */
@@ -517,6 +539,13 @@
         for (const s of DEFS.swatches) {
             let o, key;
             if ('asset' in s) { const P = A.get(s.asset); if (!P) continue; o = hx(P.build.rom) + s.offset; key = hx(P.original.rom) + s.offset; }
+            else if ('block' in s) {
+                // a palette inside a block of the catalogue's records (schema 3: the sky's day palettes, the rotating palette), where this
+                // build put the block, while its bytes are the ones the catalogue says
+                const B = (S.cat.blocks || []).find(b => b.segment === s.block);
+                if (!B || s.offset + 2 * s.colours > hx(B.build.size) || !spanOk(rom, hx(B.build.rom), hx(B.build.size), B.build.sha1)) continue;
+                o = hx(B.build.rom) + s.offset; key = hx(B.original.rom) + s.offset;
+            }
             else if (spanOk(rom, s.rom, 2 * s.colours, s.sha1)) o = key = s.rom;
             else continue;
             out.push([`${s.name}_${hex6(key)}.png`, pal5551(rom, o, s.colours)]);

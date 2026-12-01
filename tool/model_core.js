@@ -96,6 +96,136 @@
         }
     }
 
+    // ---------------------------------------------------------------- the decomp's records (its catalogue, schema 3)
+    //
+    // Where the game's data is in the ROM a catalogue describes, and the layouts of its records: the catalogue's blocks,
+    // root tables, record layouts, RAM regions and main's variables (the decomp's docs/CATALOGUE.md, "Records"). The tool
+    // keeps no copy of them. setCatalogue() takes the catalogue of the ROM being opened (the original ROM's ships with the
+    // page, catalogue_jp.js; a decomp build's own comes with its ROM), and every address, size and field offset the readers
+    // below use comes from it. A name the catalogue does not hold stops the reading with a message saying which: the names
+    // are the decomp's own and may change, and no constant stands in for a missing one.
+    let REC = null, K = null;
+    const hexv = s => parseInt(s, 16);
+
+    /** The members of each record type the readers use, by the decomp's names: K.<type>.<member> is its offset, K.<type>.size its size. */
+    const READS = {
+        sMapData: ['flags', 'romStart', 'romEnd', 'ram', 'geometry', 'modelSets', 'submaps', 'lights', 'propGfx', 'encounters', 'encounterSets', 'npcList', 'regionBlock', 'unk40'],
+        Submap: ['modelSet', 'light', 'doors', 'doorCount', 'entrances', 'unk10', 'area', 'flags'],
+        MapModelData: ['transform_count', 'model_count', 'tile_columns', 'tile_rows', 'min_x', 'min_z', 'tile_w', 'tile_d', 'transforms', 'tile_offsets', 'wall_defs', 'non_tiled', 'tile_flags'],
+        ModelTransform: ['x', 'y', 'z', 'angle', 'model_scale', 'index', 'flags'],
+        MapDoor: ['x', 'z', 'angle', 'flags', 'keyItem', 'model', 'dest'],
+        MapEntrance: ['x', 'z', 'yrot', 'doorModel'],
+        MapLight: ['keys', 'count', 'hasDirection', 'direction', 'flags', 'skyRecord'],
+        LightKey: ['time', 'colours', 'fog'],
+        Rgb32: ['r', 'g', 'b'],
+        FogRange: ['near', 'far'],
+        ModelGeometry: ['x_min', 'x_max', 'z_min', 'z_max', 'dl', 'faces', 'face_count', 'vertices'],
+        GeometryFace: ['a', 'b', 'c', 'flags', 'nx', 'ny', 'nz'],
+        GeometryVertex: ['x', 'y', 'z'],
+        MapPropGfx: ['setup', 'model'],
+        sMapList: ['count', 'list'],
+        NpcRecord: ['submap', 'kind', 'anims', 'talkAnim', 'x', 'z', 'yrot', 'scale'],
+        EncounterZoneList: ['zones', 'count'],
+        EncounterZone: ['encounters'],
+        EncounterSet: ['pack_list'],
+        EncounterPack: ['spawn_data', 'num_enemy_types'],
+        EnemySpawnData: ['enemy_type'],
+        MonsterSet: ['fileStart', 'fileEnd', 'anims', 'baseStats'],
+        MonsterBaseData: ['monsterID', 'modelScale', 'hitAnim', 'aiScriptNumber', 'aiOptions'],
+        EnemyAIOption: ['anim', 'next_anim', 'recover_anim'],
+        BossPlacement: ['bossMap', 'bossSubmap', 'anims', 'x', 'z', 'yrot'],
+        bossFile: ['fileStart', 'fileEnd'],
+        SkyRecord: ['rom', 'dl'],
+        DayPeriod: ['time', 'palette'],
+        RomRange: ['start', 'end'],
+        AnimEntry: ['count', 'frames', 'parts', 'dlists'],
+        ModelPart: ['keys', 'keyCount', 'frames', 'pivot', 'parent', 'dlist', 'flags', 'dlistFrames', 'dlistFrameCount'],
+        ModelKeyFrame: ['x', 'tension', 'continuity', 'bias', 'linear', 'frame'],
+    };
+
+    /** Take a catalogue's records for the readers; throws, saying why, on one without them (schema 2) or missing a name they use. */
+    function setCatalogue(cat) {
+        if (!cat || !(cat.schema >= 3) || !cat.tables || !cat.layouts || !cat.blocks || !cat.regions || !cat.symbols)
+            throw new Error('This catalogue has no records (schema ' + (cat && cat.schema) + '): the models and maps read the game\'s records from a schema 3 catalogue.');
+        const by = (list, k) => Object.fromEntries(list.map(x => [x[k], x]));
+        const R = { cat, tables: by(cat.tables, 'symbol'), layouts: by(cat.layouts, 'name'), blocks: by(cat.blocks, 'segment'),
+            blockIds: by(cat.blocks, 'id'), regions: by(cat.regions, 'name'), symbols: by(cat.symbols, 'name'), assets: {} };
+        for (const a of cat.assets || []) for (const n of [a.source.symbol, ...(a.source.aliases || [])]) if (n) R.assets[n] = a;
+        const k = {};
+        for (const [type, members] of Object.entries(READS)) {
+            const lay = R.layouts[type];
+            if (!lay || !lay.members) throw new Error('The catalogue has no layout of ' + type + '.');
+            const o = { size: lay.size };
+            for (const m of members) {
+                const mm = lay.members.find(x => x.name === m);
+                if (!mm) throw new Error('The catalogue\'s ' + type + ' has no member ' + m + '.');
+                o[m] = mm.offset;
+            }
+            k[type] = o;
+        }
+        REC = R; K = k;
+        return R;
+    }
+    function rec() {
+        if (!REC) throw new Error('No catalogue: the models and maps read the game\'s records from the catalogue of the open ROM.');
+        return REC;
+    }
+    /** A root table: where this build put it, its length and element size. */
+    function table(sym) {
+        const t = rec().tables[sym];
+        if (!t) throw new Error('The catalogue has no table ' + sym + '.');
+        return { rom: hexv(t.build.rom), vram: hexv(t.build.vram), count: t.count, size: t.element_size, links: t.links };
+    }
+    /** A block (a segment): its ROM range in this build and its link address. */
+    function blockInfo(b) { const rom = hexv(b.build.rom), size = hexv(b.build.size); return { rom, size, end: rom + size, vram: hexv(b.build.vram), segment: b.segment }; }
+    function block(seg) {
+        const b = rec().blocks[seg];
+        if (!b) throw new Error('The catalogue has no block ' + seg + '.');
+        return blockInfo(b);
+    }
+    /** A region of the RAM layout, where this build placed it. */
+    function region(name) {
+        const r = rec().regions[name];
+        if (!r || !r.start) throw new Error('The catalogue has no region ' + name + '.');
+        return { start: hexv(r.start), end: hexv(r.end) };
+    }
+    /** One of main's variables: its link address and size. */
+    function symbol(name) {
+        const s = rec().symbols[name];
+        if (!s) throw new Error('The catalogue has no variable ' + name + '.');
+        return { vram: hexv(s.vram), size: s.size ? hexv(s.size) : null };
+    }
+    /** An asset's link address in this build, by its source name. */
+    function assetVram(name) {
+        const a = rec().assets[name];
+        if (!a) throw new Error('The catalogue has no asset ' + name + '.');
+        return hexv(a.build.vram);
+    }
+    /** The block a table entry's word names (a link to a block's edge): the region blocks' table names its blocks so. */
+    function linkedBlock(sym, element) {
+        const t = table(sym), l = t.links.find(x => x.element === element && x.target.block);
+        if (!l) throw new Error('The catalogue\'s ' + sym + '[' + element + '] names no block.');
+        return blockInfo(rec().blockIds[l.target.block]);
+    }
+    /**
+     * The catalogue and the ROM belong together: each root table's bytes and the blocks the readers map hold the hash the
+     * catalogue gives them. Returns the mismatches (none: they pair).
+     */
+    function checkRecords(rom) {
+        const bad = [], R = rec(), sha = (o, n) => sha1(rom.subarray(o, o + n));
+        for (const t of R.cat.tables) {
+            const o = hexv(t.build.rom), n = t.count * t.element_size;
+            if (o + n > rom.length || sha(o, n) !== t.build.sha1) bad.push('table ' + t.symbol);
+        }
+        for (const seg of ['main', 'segment1_gfx', 'gameplay_common', 'interiors_common', 'field_shared', 'sky_palettes', 'rotating_palette', 'brian_model', 'npc_held_objects', 'shannon_actor', 'cutscene_bank']) {
+            const b = R.blocks[seg];
+            if (!b) { bad.push('block ' + seg + ' (not in the catalogue)'); continue; }
+            const o = hexv(b.build.rom), n = hexv(b.build.size);
+            if (o + n > rom.length || sha(o, n) !== b.build.sha1) bad.push('block ' + seg);
+        }
+        return bad;
+    }
+
     // ---------------------------------------------------------------- where a monster is met
 
     // The maps with battles. Labels only: the ROM's own names are Japanese.
@@ -105,16 +235,22 @@
         33: 'Windward Forest', 34: "Mammon's World", 35: "Nepty's lair",
     };
 
-    // Bosses, by boss number (the game's own numbering, which is also the walkthrough's order). Their data is in the cutscene
-    // bank, ROM 0xD74AC0-0xD86170 -> RAM 0x8039ADB0: gBossFiles 0x803AB390 (8 B each: ROM start, end), gBossPlacements 0x803AB3D0
-    // (0x18 B: map, room, number, pad, animation table), base data 0x803AB820 (0x38 B, as a monster's), gBossAnimTables 0x803ABA58.
-    // A boss's file loads to 0x802A7BC0 (LoadMapBoss).
-    const BOSSES = {
+    // Bosses, by boss number (the game's own numbering, which is also the walkthrough's order). The labels are the tool's; the
+    // rest is the catalogue's: their tables live in the resident bank (block cutscene_bank) as gBossFiles (bossFile: ROM start,
+    // end), gBossPlacements (BossPlacement), gBossBaseData (MonsterBaseData) and gBossAnimTables, and a boss's file loads into
+    // the boss_file region (LoadMapBoss).
+    const BOSS_LABELS = {
         names: ['Solvaring', 'Zelse', 'Nepty', 'Sylph', 'Fargo', 'Guilty', 'Beigis', 'Mammon'],
         places: ['Connor Fortress', 'Windward Forest', "Nepty's lair", 'Baragoon Tunnel', 'Boil Hole', 'Brannoch Castle', 'Brannoch Castle', "Mammon's World"],
-        bankRam: 0x39ADB0, bankRom: 0xD74AC0, bankEnd: 0xD86170, fileRam: 0x2A7BC0,
-        files: 0x803AB390, placements: 0x803AB3D0, base: 0x803AB820, tables: 0x803ABA58,
     };
+    function bosses() {
+        const bank = block('cutscene_bank'), files = table('gBossFiles');
+        return Object.assign({}, BOSS_LABELS, {
+            bankRam: bank.vram & 0x1FFFFFFF, bankRom: bank.rom, bankEnd: bank.end, fileRam: region('boss_file').start & 0x1FFFFFFF,
+            files: files.vram, count: files.count, placements: table('gBossPlacements').vram, base: table('gBossBaseData').vram,
+            tables: table('gBossAnimTables').vram,
+        });
+    }
 
     /**
      * The battle maps by game area, in walkthrough order. Which maps go together is the game's: its Map page region table
@@ -124,30 +260,33 @@
     const WALKTHROUGH = [[2, 31], [3, 32], [5, 27, 33, 26], [12], [7, 28], [9, 29], [11, 30], [34]];
 
     /**
-     * The encounter tables, walked as the game does (InitEncounters, RollRandomEncounter, CreateEncounter). Map table ROM
-     * 0x577B0, 36 x 0x44: +4 file start, +0xC its RAM, +0x18 submaps (0x18 B, +0x12 = area = the monster set), +0x30 encounter
-     * zones per submap (8 B: list, count; a zone is 0x18 B: +8 count, +0xA pack ids), +0x34 (0x10 B per submap, +4 = packs,
-     * 8 B each: groups, count; a group is 0xC B, +0 = the monster's ID in the set).
+     * The encounter tables, walked as the game does (InitEncounters, RollRandomEncounter, CreateEncounter), through the
+     * catalogue's gMapTable (sMapData): each map's submaps (Submap.area = the monster set), its encounter zones per submap
+     * (EncounterZoneList; an EncounterZone's encounters[] = a count, then pack ids) and its encounter sets (EncounterSet.pack_list:
+     * EncounterPacks, whose spawn_data are EnemySpawnData, enemy_type = the monster's ID in the set).
      * Returns { 'set/id': [map, ...] }, by map number.
      */
     function monsterLocations(rom) {
         const u32 = o => (rom[o] << 24 | rom[o + 1] << 16 | rom[o + 2] << 8 | rom[o + 3]) >>> 0;
         const u16 = o => rom[o] << 8 | rom[o + 1];
-        const out = {};
-        for (let m = 0; m < 36; m++) {
-            const e = 0x577B0 + m * 0x44, start = u32(e + 4), ram = u32(e + 0xC), subs = u32(e + 0x18), enc = u32(e + 0x30), cir = u32(e + 0x34);
+        const out = {}, T = table('gMapTable'), M = K.sMapData, S = K.Submap, ZL = K.EncounterZoneList, Z = K.EncounterZone,
+            ES = K.EncounterSet, P = K.EncounterPack, G = K.EnemySpawnData;
+        for (let m = 0; m < T.count; m++) {
+            const e = T.rom + m * M.size, start = u32(e + M.romStart), ram = u32(e + M.ram), subs = u32(e + M.submaps),
+                enc = u32(e + M.encounters), cir = u32(e + M.encounterSets);
             if (!enc) continue;
             const R = p => p - ram + start;
-            for (let sm = 0; sm < (cir - enc) / 8; sm++) {
-                const zones = u32(R(enc) + sm * 8), nz = u32(R(enc) + sm * 8 + 4), packs = u32(R(cir) + sm * 0x10 + 4);
+            for (let sm = 0; sm < (cir - enc) / ZL.size; sm++) {
+                const zones = u32(R(enc) + sm * ZL.size + ZL.zones), nz = u32(R(enc) + sm * ZL.size + ZL.count),
+                    packs = u32(R(cir) + sm * ES.size + ES.pack_list);
                 if (!zones || !packs) continue;      // map 34's rooms 6 and 9 list zones with no pack table: no battles
-                const area = u16(R(subs) + sm * 0x18 + 0x12);
+                const area = u16(R(subs) + sm * S.size + S.area);
                 for (let z = 0; z < nz; z++) {
-                    const za = R(zones) + z * 0x18;
-                    for (let i = 0; i < u16(za + 8); i++) {
-                        const pa = R(packs) + u16(za + 10 + 2 * i) * 8, groups = u32(pa);
-                        for (let g = 0; g < u16(pa + 4); g++) {
-                            const key = area + '/' + u32(R(groups) + g * 12);
+                    const za = R(zones) + z * Z.size;
+                    for (let i = 0; i < u16(za + Z.encounters); i++) {
+                        const pa = R(packs) + u16(za + Z.encounters + 2 + 2 * i) * P.size, groups = u32(pa + P.spawn_data);
+                        for (let g = 0; g < u16(pa + P.num_enemy_types); g++) {
+                            const key = area + '/' + u32(R(groups) + g * G.size + G.enemy_type);
                             if (!out[key]) out[key] = [];
                             if (!out[key].includes(m)) out[key].push(m);
                         }
@@ -187,101 +326,124 @@
     const NPC_NAMES = {"0/0":"Edgar","0/1":"Kain","0/2":"Sandra","0/3":"Amanda","0/4":"Frank","0/5":"Billy","0/6":"Todd","0/7":"Pete","0/8":"Ralph","0/9":"Sheep","0/10":"Sheep","0/11":"Horse","1/0":"Rufus","1/1":"Katherin","1/2":"Elena","3/0":"Morague","4/0":"Leonitis","4/1":"Russel","4/2":"Ellis","5/0":"Morague","6/0":"Rick","6/1":"Kevin","6/2":"Oscar","7/0":"Morague","8/0":"Nick","8/1":"Jade","8/2":"Sheldon","8/3":"Elgin","8/4":"Roy","11/0":"Shannon","12/0":"Kiliac","13/0":"Auden","13/1":"Gylmyne","13/2":"Marmaduke","13/3":"Pat","13/4":"Cerius","13/5":"Grand Abbott","13/6":"Gelis","13/7":"Fergus","14/0":"Cristole","14/1":"Scottfort","14/2":"Grant","14/3":"Gibson","14/4":"Hew","14/5":"Pasart","14/6":"Felzen","14/7":"Kate","14/8":"Flora","15/0":"Shannon","15/1":"Tim","15/2":"Katie","15/3":"Elspet","15/4":"Agnes","15/5":"Ingram","15/6":"Holly","15/7":"Epona","16/0":"Shannon","16/1":"Shannon","16/2":"Marion","16/3":"Curtis","16/4":"Davy","16/5":"Rocks","16/6":"Clay","16/7":"Annabell","16/8":"Mable","16/9":"Claire","16/10":"Walter","16/11":"Thom","16/12":"Gilbert","16/13":"Steve","16/14":"Maggie","16/15":"Teruma","16/16":"Arkart","17/0":"Shannon","17/1":"Naltese","17/2":"Leila","17/3":"Leila","17/4":"Donovan","17/5":"Alexandir","17/6":"Galita","18/0":"Olden","18/1":"Rosa","18/2":"Camelia","18/3":"Margeret","18/4":"Glion","18/5":"Jiryo","18/6":"Dorothy","18/7":"Lloyd","18/8":"Jeff","18/9":"Efna","20/0":"Shannon","20/1":"Micah","20/2":"Gelus","20/3":"Byson","20/4":"Hector","20/5":"Leonardo","20/6":"Tilly","20/7":"Anette","20/8":"Rysha","21/0":"Deanna","21/1":"William","21/2":"Zing","21/3":"Lenbil","21/4":"Linton","21/5":"Zafa","21/6":"Balu","21/7":"Jared","21/8":"Damon","21/9":"Ian","22/0":"Shannon","22/1":"Dolgo","22/2":"Opal","22/3":"Coral","22/4":"Amber","22/5":"Elle","22/6":"Dio","22/7":"Roach","22/8":"Cindy","22/9":"Rhett","22/10":"Canny","22/11":"Talco","22/12":"Ring","22/13":"Tina","22/14":"Sabastian","23/0":"Shannon","23/1":"Shannon","23/2":"Tom","23/3":"Kolles","23/4":"Stewart","23/5":"Tinvel","23/6":"Hersh","23/7":"Vilgue","23/8":"Valens","23/9":"Andrew","23/10":"Roddy","23/11":"Morris","23/12":"Zonne","23/13":"Ryure","23/14":"Janat","23/15":"Bronze","23/16":"Gelson","23/17":"Walt","23/18":"Edward","23/19":"Bation","24/0":"Lavaar","25/0":"Boren","25/1":"Macren","25/2":"Colleen","25/3":"Kiliac","26/0":"Epona","26/1":"Chappy","30/0":"Shannon","30/1":"Bartholomy","30/2":"Leonardo","32/0":"Kelly","34/0":"Shannon","34/1":"Shannon"};
 
     /**
-     * RAM with an NPC's model in it (LoadNPCArea): its area's blob at 0x8020E6F0, the held objects at 0x8020C0D0, Shannon at 0x802A0000. On top of
-     * the map itself, Brian too: he is always loaded, and some NPCs borrow his textures.
+     * RAM with an NPC's model in it (LoadNPCArea): its area's NPC file in the npc_file region, the held objects and Shannon where
+     * their blocks link. On top of the map itself, Brian too: he is always loaded, and some NPCs borrow his textures.
      */
     function npcMemory(rom, model) {
         const h = mapHeader(rom, model.users[0].map), mem = mapMemory(rom, h);
-        mem.map(0x206000, rom.subarray(0x869620, 0x86F6F0), 'brian');
-        mem.map(0x20C0D0, rom.subarray(0x86F6F0, 0x871D10), 'held objects');
-        mem.map(0x2A0000, rom.subarray(0xA70350, 0xA77F10), 'shannon');
-        if (model.blob) mem.map(0x20E6F0, rom.subarray(model.blob[0], model.blob[1]), 'npc blob');
+        mapActorBlocks(rom, mem);
+        if (model.blob) mem.map(region('npc_file').start & 0x1FFFFFFF, rom.subarray(model.blob[0], model.blob[1]), 'npc blob');
         return mem;
+    }
+
+    /** Brian (block brian_model), the held objects (npc_held_objects) and Shannon (shannon_actor), where their blocks link. */
+    function mapActorBlocks(rom, mem) {
+        for (const [seg, name] of [['brian_model', 'brian'], ['npc_held_objects', 'held objects'], ['shannon_actor', 'shannon']]) {
+            const b = block(seg);
+            mem.map(b.vram & 0x1FFFFFFF, rom.subarray(b.rom, b.end), name);
+        }
     }
 
     /** Every distinct NPC model in story order of where it is first met, from the map headers' lists. The record's model pointer is the split per character. */
     function listNpcModels(rom) {
         const u32 = a => (rom[a] << 24 | rom[a + 1] << 16 | rom[a + 2] << 8 | rom[a + 3]) >>> 0, u16 = a => rom[a] << 8 | rom[a + 1];
         const models = new Map(), story = MAP_STORY.flatMap(g => g.maps);
+        const T = table('gMapTable'), M = K.sMapData, L = K.sMapList, N = K.NpcRecord, S = K.Submap, B = table('gNpcBlobs'), RR = K.RomRange;
+        const npcBase = region('npc_file').start, sh = region('shannon_actor'), held = block('npc_held_objects'), shb = block('shannon_actor');
         for (const m of story) {
-            const h = mapHeader(rom, m), o = 0x577B0 + m * 0x44, listAddr = u32(o + 0x38);
+            const h = mapHeader(rom, m), o = T.rom + m * M.size, listAddr = u32(o + M.npcList);
             if (!listAddr) continue;
-            const R = a => a - h.ram + h.romStart, count = u16(R(listAddr)), list = u32(R(listAddr) + 4);
+            const R = a => a - h.ram + h.romStart, count = u16(R(listAddr) + L.count), list = u32(R(listAddr) + L.list);
             for (let i = 0; i < count; i++) {
-                const a = R(list) + i * 0x2C, room = u16(a), md = u32(a + 0x10), f = new DataView(rom.buffer, rom.byteOffset + a + 0x28, 4).getFloat32(0);
-                const area = u16(R(h.submaps) + room * 0x18 + 0x12);
-                const blob = [u32(0x57480 + area * 8), u32(0x57484 + area * 8)];
-                const inBlob = md >= 0x8020E6F0 && md < 0x8020E6F0 + blob[1] - blob[0], isShannon = md >= 0x802A0000 && md < 0x802A7BC0;
+                const a = R(list) + i * N.size, room = u16(a + N.submap), md = u32(a + N.anims), f = new DataView(rom.buffer, rom.byteOffset + a + N.scale, 4).getFloat32(0);
+                const area = u16(R(h.submaps) + room * S.size + S.area);
+                const blob = [u32(B.rom + area * B.size + RR.start), u32(B.rom + area * B.size + RR.end)];
+                const inBlob = md >= npcBase && md < npcBase + blob[1] - blob[0], isShannon = md >= sh.start && md < sh.end;
                 const key = inBlob ? 'blob' + area + ':' + md.toString(16) : 'x:' + md.toString(16);
                 if (!models.has(key)) models.set(key, { key, md, area, blob: inBlob ? blob : null, shannon: isShannon, users: [], scale: f, talkAnims: new Set() });
                 const e = models.get(key), label = NPC_NAMES[m + '/' + i] || 'NPC ' + m + '/' + i;
-                e.users.push({ map: m, room, index: i, name: label, kind: rom[a + 4] });
-                e.talkAnims.add(u16(a + 0x18));
+                e.users.push({ map: m, room, index: i, name: label, kind: rom[a + N.kind] });
+                e.talkAnims.add(u16(a + N.talkAnim));
             }
         }
         for (const e of models.values()) {
             e.name = [...new Set(e.users.map(u => u.name))].join(' / ');
             e.firstMap = e.users[0].map;
-            e.base = e.blob ? 0x20E6F0 : e.shannon ? 0x2A0000 : 0x20C0D0;
-            e.size = e.blob ? e.blob[1] - e.blob[0] : e.shannon ? 0x7BC0 : 0x2620;
+            e.base = (e.blob ? npcBase : e.shannon ? shb.vram : held.vram) & 0x1FFFFFFF;
+            e.size = e.blob ? e.blob[1] - e.blob[0] : e.shannon ? shb.size : held.size;
         }
         return [...models.values()];
     }
 
-    /** sMapData, 0x44: map table ROM 0x577B0. The last word is the room count (equal to the rooms the doors and tables use). */
+    /** sMapData: the catalogue's gMapTable[m]. The last byte of unk40 is the room count (equal to the rooms the doors and tables use). */
     function mapHeader(rom, m) {
-        const o = 0x577B0 + m * 0x44, u32 = a => (rom[a] << 24 | rom[a + 1] << 16 | rom[a + 2] << 8 | rom[a + 3]) >>> 0;
+        const M = K.sMapData, o = table('gMapTable').rom + m * M.size, u32 = a => (rom[a] << 24 | rom[a + 1] << 16 | rom[a + 2] << 8 | rom[a + 3]) >>> 0;
         return {
-            map: m, flags: rom[o] << 8 | rom[o + 1], romStart: u32(o + 4), romEnd: u32(o + 8), ram: u32(o + 0xC), geometry: u32(o + 0x10), modelSets: u32(o + 0x14),
-            submaps: u32(o + 0x18), lights: u32(o + 0x1C), propGfx: u32(o + 0x20), regionBlock: u32(o + 0x3C), rooms: u32(o + 0x40),
+            map: m, flags: rom[o + M.flags] << 8 | rom[o + M.flags + 1], romStart: u32(o + M.romStart), romEnd: u32(o + M.romEnd), ram: u32(o + M.ram),
+            geometry: u32(o + M.geometry), modelSets: u32(o + M.modelSets), submaps: u32(o + M.submaps), lights: u32(o + M.lights),
+            propGfx: u32(o + M.propGfx), regionBlock: u32(o + M.regionBlock), rooms: u32(o + M.unk40),
         };
     }
 
-    /** RAM as LoadMap leaves it for this map, plus the main segment and segment 1, which are always there. */
+    /**
+     * RAM as LoadMap leaves it for this map, plus main and segment 1, which are always there: each block where this build's catalogue
+     * puts it (main as the boot copies it, with the bytes after it to main_tail's end; segment 1 in its RAM region, the segment
+     * register set there), and what LoadMap copies into main's buffers: the maps' day palettes (block sky_palettes) into gMapDayPalettes,
+     * a faded copy into gMapPalette (here the first palettes: a capture is within rounding of the original), the rotating palette into
+     * gRotatingPalette. The code's own facts, kept here (LoadMap, src/E2A0.c): a map with flag bit 1 (an interior) loads
+     * interiors_common; one with any of bits 0-2 its region block (gRegionBlocks' three words: ROM start, end, RAM); maps 3, 5, 7 and 12
+     * load field_shared.
+     */
     function mapMemory(rom, h) {
-        const mem = new Mem(), u32 = a => (rom[a] << 24 | rom[a + 1] << 16 | rom[a + 2] << 8 | rom[a + 3]) >>> 0;
-        const put = (phys, s, e, name) => mem.map(phys, rom.subarray(s, e), name);
-        put(0x400, 0x1000, 0x71920, 'main');
-        put(0x95AF0, 0x71920, 0x753F0, 'segment1');
-        mem.seg[1] = 0x95AF0;
-        put(0x100000, 0x753F0, 0x851F0, 'gameplay common');
-        put(0x810B0, 0xD86170, 0xD86570, 'faded sky palette');     // a run-time faded copy; a capture is within rounding of the original
-        put(0x814B0, 0xD86170, 0xD86770, 'sky palettes');
-        put(0x81AB0, 0xD86770, 0xD86970, 'rotating palette');
-        if (h.flags & 2) put(0x10FE00, 0x851F0, 0xC8DE0, 'interiors common');
+        const mem = new Mem(), phys = a => a & 0x1FFFFFFF;
+        const putBlock = (seg, name, at) => { const b = block(seg); mem.map(phys(at === undefined ? b.vram : at), rom.subarray(b.rom, b.end), name); };
+        const main = block('main');
+        mem.map(phys(main.vram), rom.subarray(main.rom, block('main_tail').end), 'main');
+        const seg1 = region('segment1').start;
+        putBlock('segment1_gfx', 'segment1', seg1);
+        mem.seg[1] = phys(seg1);
+        putBlock('gameplay_common', 'gameplay common');
+        const sky = block('sky_palettes'), faded = symbol('gMapPalette');
+        mem.map(phys(faded.vram), rom.subarray(sky.rom, sky.rom + faded.size), 'faded sky palette');     // a run-time faded copy; a capture is within rounding of the original
+        mem.map(phys(symbol('gMapDayPalettes').vram), rom.subarray(sky.rom, sky.end), 'sky palettes');
+        putBlock('rotating_palette', 'rotating palette', symbol('gRotatingPalette').vram);
+        if (h.flags & 2) putBlock('interiors_common', 'interiors common');
         if (h.flags & 7) {
-            const b = 0x58140 + h.regionBlock * 12;
-            put(u32(b + 8) & 0x1FFFFFFF, u32(b), u32(b + 4), 'region block');
+            const b = linkedBlock('gRegionBlocks', h.regionBlock * 3);
+            mem.map(phys(b.vram), rom.subarray(b.rom, b.end), 'region block');
         }
-        put(h.ram & 0x1FFFFFFF, h.romStart, h.romEnd, 'map file');
-        if ([3, 5, 7, 12].includes(h.map)) put(0x1E0000, 0x3E1090, 0x3F1BA0, 'field shared');
+        mem.map(phys(h.ram), rom.subarray(h.romStart, h.romEnd), 'map file');
+        if ([3, 5, 7, 12].includes(h.map)) putBlock('field_shared', 'field shared');
         return mem;
     }
 
-    /** gDayPalettePeriods (ROM 0x4EAD0): 4 of time, palette, fade steps. The sky's palette is the last period begun at this time of day, as ResetTimeOfDay picks it. */
+    /** gDayPalettePeriods (DayPeriod: time, palette, fade frames): the sky's palette is the last period begun at this time of day, as ResetTimeOfDay picks it. */
     function dayPalette(rom, time) {
-        const word = o => (rom[o] << 24 | rom[o + 1] << 16 | rom[o + 2] << 8 | rom[o + 3]) >>> 0;
-        let pal = word(0x4EAD0 + 3 * 12 + 4);
-        for (let i = 0; i < 4; i++) if (time >= word(0x4EAD0 + i * 12)) pal = word(0x4EAD0 + i * 12 + 4);
+        const word = o => (rom[o] << 24 | rom[o + 1] << 16 | rom[o + 2] << 8 | rom[o + 3]) >>> 0, T = table('gDayPalettePeriods'), D = K.DayPeriod;
+        let pal = word(T.rom + (T.count - 1) * D.size + D.palette);
+        for (let i = 0; i < T.count; i++) if (time >= word(T.rom + i * D.size + D.time)) pal = word(T.rom + i * D.size + D.palette);
         return pal;
     }
 
     /** DrawSky: the sky record's list, around the camera, under white (gSkyColour is white unless a light animation runs). */
     function compileSky(mem, rsp, rom, record) {
-        const o = 0x61848 + record * 8 + 4, dl = (rom[o] << 24 | rom[o + 1] << 16 | rom[o + 2] << 8 | rom[o + 3]) >>> 0;
+        const o = table('gSkyRecords').rom + record * K.SkyRecord.size + K.SkyRecord.dl, dl = (rom[o] << 24 | rom[o + 1] << 16 | rom[o + 2] << 8 | rom[o + 3]) >>> 0;
         rsp.reset();
         rsp.setState(ROOM_STATES.plain);
         rsp.env = [255, 255, 255, 255];
         rsp.run(dl);
     }
 
-    /** The sky record a room's light record names: the palettes at 0x800808B0 (and their copy at 0x800806B0), the texture at 0x8007C6B0. */
+    /**
+     * The sky record a room's light record names (gSkyRecords, SkyRecord.rom), as LoadMap copies it (src/E2A0.c): its palettes into
+     * gSkyPalettes, the day's palette of them into gFadingPalette, its texture after them into gSkyTexture; each as long as its buffer.
+     */
     function mapSky(mem, rom, record, time = 13500) {
-        const o = 0x61848 + record * 8, start = (rom[o] << 24 | rom[o + 1] << 16 | rom[o + 2] << 8 | rom[o + 3]) >>> 0;
-        const pal = dayPalette(rom, time);
-        mem.map(0x808B0, rom.subarray(start, start + 0x800), 'sky record palettes');
-        mem.map(0x806B0, rom.subarray(start + pal * 0x200, start + (pal + 1) * 0x200), 'sky record palette copy');
-        mem.map(0x7C6B0, rom.subarray(start + 0x800, start + 0x4800), 'sky record texture');
+        const o = table('gSkyRecords').rom + record * K.SkyRecord.size + K.SkyRecord.rom, start = (rom[o] << 24 | rom[o + 1] << 16 | rom[o + 2] << 8 | rom[o + 3]) >>> 0;
+        const pal = dayPalette(rom, time), pals = symbol('gSkyPalettes'), fading = symbol('gFadingPalette'), tex = symbol('gSkyTexture');
+        mem.map(pals.vram & 0x1FFFFFFF, rom.subarray(start, start + pals.size), 'sky record palettes');
+        mem.map(fading.vram & 0x1FFFFFFF, rom.subarray(start + pal * fading.size, start + (pal + 1) * fading.size), 'sky record palette copy');
+        mem.map(tex.vram & 0x1FFFFFFF, rom.subarray(start + pals.size, start + pals.size + tex.size), 'sky record texture');
     }
 
     function edgeCrossesRight(x, z, ax, az, bx, bz) {
@@ -295,19 +457,20 @@
 
     /** PollModelFaces: the height over (x, z) in the model's own space, or null. undefined y = hit a face with no height. */
     function pollFaces(mem, g, x, z, scale, mask) {
-        const faces = mem.u32(g + 0x14), verts = mem.u32(g + 0x1C);
+        const G = K.ModelGeometry, F = K.GeometryFace, V = K.GeometryVertex;
+        const faces = mem.u32(g + G.faces), verts = mem.u32(g + G.vertices);
         if (!faces) return null;
-        if (x < mem.s16(g) * scale || mem.s16(g + 2) * scale < x || z < mem.s16(g + 8) * scale || mem.s16(g + 0xA) * scale < z) return null;
-        for (let i = 0, n = mem.u16(g + 0x18); i < n; i++) {
-            const f = faces + i * 0x14;
-            if (!(mem.u16(f + 6) & mask)) continue;
-            const va = verts + mem.s16(f) * 8, vb = verts + mem.s16(f + 2) * 8, vc = verts + mem.s16(f + 4) * 8;
-            const ax = mem.s16(va) * scale, az = mem.s16(va + 4) * scale, bx = mem.s16(vb) * scale, bz = mem.s16(vb + 4) * scale, cx = mem.s16(vc) * scale, cz = mem.s16(vc + 4) * scale;
+        if (x < mem.s16(g + G.x_min) * scale || mem.s16(g + G.x_max) * scale < x || z < mem.s16(g + G.z_min) * scale || mem.s16(g + G.z_max) * scale < z) return null;
+        for (let i = 0, n = mem.u16(g + G.face_count); i < n; i++) {
+            const f = faces + i * F.size;
+            if (!(mem.u16(f + F.flags) & mask)) continue;
+            const va = verts + mem.s16(f + F.a) * V.size, vb = verts + mem.s16(f + F.b) * V.size, vc = verts + mem.s16(f + F.c) * V.size;
+            const ax = mem.s16(va + V.x) * scale, az = mem.s16(va + V.z) * scale, bx = mem.s16(vb + V.x) * scale, bz = mem.s16(vb + V.z) * scale, cx = mem.s16(vc + V.x) * scale, cz = mem.s16(vc + V.z) * scale;
             const on = (x === ax && z === az) || (x === bx && z === bz) || (x === cx && z === cz);
             if (!on && edgeCrossesRight(x, z, ax, az, bx, bz) + edgeCrossesRight(x, z, bx, bz, cx, cz) + edgeCrossesRight(x, z, ax, az, cx, cz) !== 1) continue;
-            const nx = mem.f32(f + 8), ny = mem.f32(f + 0xC), nz = mem.f32(f + 0x10);
+            const nx = mem.f32(f + F.nx), ny = mem.f32(f + F.ny), nz = mem.f32(f + F.nz);
             if (ny === 0) return { y: undefined };
-            return { y: -(nx * x + nz * z - (nx * ax + ny * mem.s16(va + 2) * scale + nz * az)) / ny };
+            return { y: -(nx * x + nz * z - (nx * ax + ny * mem.s16(va + V.y) * scale + nz * az)) / ny };
         }
         return null;
     }
@@ -326,7 +489,7 @@
                 const sa = Math.sin(a), ca = Math.cos(a), nx = z * sa - x * ca, ny = z * ca + x * sa;
                 x = -nx; z = ny;
             }
-            const hit = pollFaces(mem, room.geometry + t.index * 0x20, x, z, t.scale, 0xA00);
+            const hit = pollFaces(mem, room.geometry + t.index * K.ModelGeometry.size, x, z, t.scale, 0xA00);
             if (!hit) return null;
             return (hit.y === undefined ? startY : hit.y) + t.y;
         };
@@ -355,18 +518,19 @@
 
     /** A submap and its placed models, as LoadMap leaves them: models flagged 0x8000 stand on the floor. */
     function readRoom(mem, h, index) {
-        const sub = h.submaps + index * 0x18, modelSet = mem.u16(sub), set = h.modelSets + modelSet * 0x2C;
+        const S = K.Submap, MD = K.MapModelData, MT = K.ModelTransform, D = K.MapDoor, E = K.MapEntrance;
+        const sub = h.submaps + index * S.size, modelSet = mem.u16(sub + S.modelSet), set = h.modelSets + modelSet * MD.size;
         const room = {
-            index, modelSet, light: mem.u16(sub + 2), geometry: h.geometry, area: mem.u16(sub + 0x12), flags: mem.u16(sub + 0x14), headerAddr: sub, setAddr: set,
-            doorsAddr: mem.u32(sub + 4), doorCount: mem.s32(sub + 8), entrancesAddr: mem.u32(sub + 0xC), entranceCount: mem.u16(sub + 0x10),
-            transformCount: mem.u16(set), modelCount: mem.u16(set + 2), cols: mem.s16(set + 4), rows: mem.s16(set + 6),
-            minX: mem.f32(set + 8), minZ: mem.f32(set + 0xC), tileW: mem.f32(set + 0x10), tileD: mem.f32(set + 0x14),
-            transformsAddr: mem.u32(set + 0x18), tileOffsets: mem.u32(set + 0x1C), wallDefs: mem.u32(set + 0x20), nonTiled: mem.u32(set + 0x24), tiled: mem.u16(set + 0x28) !== 0,
+            index, modelSet, light: mem.u16(sub + S.light), geometry: h.geometry, area: mem.u16(sub + S.area), flags: mem.u16(sub + S.flags), headerAddr: sub, setAddr: set,
+            doorsAddr: mem.u32(sub + S.doors), doorCount: mem.s32(sub + S.doorCount), entrancesAddr: mem.u32(sub + S.entrances), entranceCount: mem.u16(sub + S.unk10),
+            transformCount: mem.u16(set + MD.transform_count), modelCount: mem.u16(set + MD.model_count), cols: mem.s16(set + MD.tile_columns), rows: mem.s16(set + MD.tile_rows),
+            minX: mem.f32(set + MD.min_x), minZ: mem.f32(set + MD.min_z), tileW: mem.f32(set + MD.tile_w), tileD: mem.f32(set + MD.tile_d),
+            transformsAddr: mem.u32(set + MD.transforms), tileOffsets: mem.u32(set + MD.tile_offsets), wallDefs: mem.u32(set + MD.wall_defs), nonTiled: mem.u32(set + MD.non_tiled), tiled: mem.u16(set + MD.tile_flags) !== 0,
             transforms: [], doors: [], entrances: [],
         };
         for (let i = 0; i < room.transformCount; i++) {
-            const a = room.transformsAddr + i * 0x18;
-            room.transforms.push({ i, x: mem.f32(a), y: mem.f32(a + 4), z: mem.f32(a + 8), angle: mem.f32(a + 0xC), scale: mem.f32(a + 0x10), index: mem.s16(a + 0x14), flags: mem.u16(a + 0x16) });
+            const a = room.transformsAddr + i * MT.size;
+            room.transforms.push({ i, x: mem.f32(a + MT.x), y: mem.f32(a + MT.y), z: mem.f32(a + MT.z), angle: mem.f32(a + MT.angle), scale: mem.f32(a + MT.model_scale), index: mem.s16(a + MT.index), flags: mem.u16(a + MT.flags) });
         }
         // Every model a list reaches: the game draws those near the camera, we draw them all.
         const ids = new Set();
@@ -377,32 +541,33 @@
         room.instances = [...ids].sort((a, b) => a - b);
         for (const t of room.transforms) if (t.flags & 0x8000) t.y = pollFloor(mem, room, t.y, t.x, t.z);
         if (room.doorsAddr) for (let i = 0; i < room.doorCount; i++) {
-            const a = room.doorsAddr + i * 0x24;
-            room.doors.push({ i, x: mem.f32(a), z: mem.f32(a + 4), angle: mem.f32(a + 8), flags: mem.u16(a + 0x14), keyItem: mem.u16(a + 0x16), model: mem.u16(a + 0x1A), destMap: mem.u16(a + 0x1E), destRoom: mem.u16(a + 0x20), destEntrance: mem.u16(a + 0x22) });
+            const a = room.doorsAddr + i * D.size;
+            room.doors.push({ i, x: mem.f32(a + D.x), z: mem.f32(a + D.z), angle: mem.f32(a + D.angle), flags: mem.u16(a + D.flags), keyItem: mem.u16(a + D.keyItem), model: mem.u16(a + D.model), destMap: mem.u16(a + D.dest), destRoom: mem.u16(a + D.dest + 2), destEntrance: mem.u16(a + D.dest + 4) });
         }
         if (room.entrancesAddr) for (let i = 0; i < room.entranceCount; i++) {
-            const a = room.entrancesAddr + i * 0x14;
-            room.entrances.push({ i, x: mem.f32(a), z: mem.f32(a + 4), yrot: mem.f32(a + 8), door: mem.u16(a + 0xE) });
+            const a = room.entrancesAddr + i * E.size;
+            room.entrances.push({ i, x: mem.f32(a + E.x), z: mem.f32(a + E.z), yrot: mem.f32(a + E.yrot), door: mem.u16(a + E.doorModel) });
         }
         return room;
     }
 
     /**
-     * A room's lights, from its light record: +0 keys (LightKey, 0x3C: time, ambient + 3 colours, fog), +4 count, +8 direction set,
-     * +0xC.. direction, +0x18 flags, +0x1C sky record. Midday when the record has several keys. The sun's angle at midday leaves
+     * A room's lights, from its light record (MapLight: keys, count, hasDirection, direction, flags, skyRecord; each LightKey: time,
+     * colours = ambient + 3 Rgb32, fog = FogRange). Midday when the record has several keys. The sun's angle at midday leaves
      * (0, 90, 50) (UpdateLightDirections). The other two lights turn with the game's camera, so a viewer default.
      */
     function roomLights(mem, h, room) {
-        const r = h.lights + room.light * 0x20, keys = mem.u32(r), count = mem.u32(r + 4), flags = mem.u16(r + 0x18);
-        const colours = k => [0, 1, 2, 3].map(c => [0, 1, 2].map(i => mem.s32(k + 4 + c * 12 + i * 4)));
-        const range = k => [mem.s32(k + 0x34), mem.s32(k + 0x38)];
+        const ML = K.MapLight, LK = K.LightKey, RGB = K.Rgb32, FR = K.FogRange;
+        const r = h.lights + room.light * ML.size, keys = mem.u32(r + ML.keys), count = mem.u32(r + ML.count), flags = mem.u16(r + ML.flags);
+        const colours = k => [0, 1, 2, 3].map(c => [RGB.r, RGB.g, RGB.b].map(o => mem.s32(k + LK.colours + c * RGB.size + o)));
+        const range = k => [mem.s32(k + LK.fog + FR.near), mem.s32(k + LK.fog + FR.far)];
         let col, fog = range(keys);
         if (count <= 1) col = colours(keys);
         else {
-            const time = mem.s32(keys + (count - 1) * 0x3C) / 2;
+            const time = mem.s32(keys + (count - 1) * LK.size + LK.time) / 2;
             let n = 1;
-            while (n < count - 1 && time >= mem.s32(keys + n * 0x3C)) n++;
-            const a = keys + (n - 1) * 0x3C, b = keys + n * 0x3C, ta = mem.s32(a), span = mem.s32(b) - ta, into = time - ta;
+            while (n < count - 1 && time >= mem.s32(keys + n * LK.size + LK.time)) n++;
+            const a = keys + (n - 1) * LK.size, b = keys + n * LK.size, ta = mem.s32(a + LK.time), span = mem.s32(b + LK.time) - ta, into = time - ta;
             const ca = colours(a), cb = colours(b);
             col = ca.map((c, i) => c.map((v, j) => (v * (span - into) + cb[i][j] * into) / span));
             const ra = range(a), rb = range(b);
@@ -410,10 +575,10 @@
         }
         let sun = [-89, 89, 20];
         if (flags & 1) sun = [0, 90, 50];
-        else if (mem.s32(r + 8)) sun = [mem.s32(r + 0xC), mem.s32(r + 0x10), mem.s32(r + 0x14)];
+        else if (mem.s32(r + ML.hasDirection)) sun = [0, 1, 2].map(i => mem.s32(r + ML.direction + 4 * i));
         const fill = [12, 90, 89];
         return {
-            ambient: col[0], dirs: [{ col: col[2], dir: fill }, { col: col[1], dir: sun }, { col: col[2], dir: fill }], skyRecord: mem.s32(r + 0x1C),
+            ambient: col[0], dirs: [{ col: col[2], dir: fill }, { col: col[1], dir: sun }, { col: col[2], dir: fill }], skyRecord: mem.s32(r + ML.skyRecord),
             fog: { colour: col[3], near: fog[0], far: fog[1] }, skyOn: !!(flags & 4),
         };
     }
@@ -429,30 +594,30 @@
      * Maps what they need into mem. Monsters are not here: random encounters place them, not the map.
      */
     function roomActors(rom, mem, h, room) {
-        const actors = [], o = 0x577B0 + h.map * 0x44, u32 = a => (rom[a] << 24 | rom[a + 1] << 16 | rom[a + 2] << 8 | rom[a + 3]) >>> 0, listAddr = u32(o + 0x38);
-        mem.map(0x206000, rom.subarray(0x869620, 0x86F6F0), 'brian');
-        mem.map(0x20C0D0, rom.subarray(0x86F6F0, 0x871D10), 'held objects');
-        mem.map(0x2A0000, rom.subarray(0xA70350, 0xA77F10), 'shannon');
-        const blob = [u32(0x57480 + room.area * 8), u32(0x57484 + room.area * 8)];
-        mem.map(0x20E6F0, rom.subarray(blob[0], blob[1]), 'npc blob');
+        const M = K.sMapData, L = K.sMapList, N = K.NpcRecord, RR = K.RomRange, BP = K.BossPlacement, BF = K.bossFile, MB = K.MonsterBaseData;
+        const actors = [], o = table('gMapTable').rom + h.map * M.size, u32 = a => (rom[a] << 24 | rom[a + 1] << 16 | rom[a + 2] << 8 | rom[a + 3]) >>> 0, listAddr = u32(o + M.npcList);
+        mapActorBlocks(rom, mem);
+        const B = table('gNpcBlobs'), blob = [u32(B.rom + room.area * B.size + RR.start), u32(B.rom + room.area * B.size + RR.end)];
+        mem.map(region('npc_file').start & 0x1FFFFFFF, rom.subarray(blob[0], blob[1]), 'npc blob');
         // SetupNPCs loads no NPCs for a room flagged 1.
         if (listAddr && !(room.flags & 1)) {
-            const count = mem.u16(listAddr), list = mem.u32(listAddr + 4);
+            const count = mem.u16(listAddr + L.count), list = mem.u32(listAddr + L.list);
             for (let i = 0; i < count; i++) {
-                const a = list + i * 0x2C;
-                if (mem.u16(a) !== room.index) continue;
-                const x = mem.f32(a + 0x1C), z = mem.f32(a + 0x20);
-                actors.push({ kind: 'npc', index: i, name: NPC_NAMES[h.map + '/' + i] || 'NPC ' + i, addr: mem.u32(a + 0x10), x, y: pollFloor(mem, room, 0, x, z), z, yrot: mem.f32(a + 0x24), scale: mem.f32(a + 0x28), flags: 0 });
+                const a = list + i * N.size;
+                if (mem.u16(a + N.submap) !== room.index) continue;
+                const x = mem.f32(a + N.x), z = mem.f32(a + N.z);
+                actors.push({ kind: 'npc', index: i, name: NPC_NAMES[h.map + '/' + i] || 'NPC ' + i, addr: mem.u32(a + N.anims), x, y: pollFloor(mem, room, 0, x, z), z, yrot: mem.f32(a + N.yrot), scale: mem.f32(a + N.scale), flags: 0 });
             }
         }
+        const BOSSES = bosses();
         mem.map(BOSSES.bankRam, rom.subarray(BOSSES.bankRom, BOSSES.bankEnd), 'cutscene bank');
-        for (let n = 0; n < 8; n++) {
-            const p = BOSSES.placements + n * 0x18;
-            if (mem.u16(p) !== h.map || mem.u16(p + 2) !== room.index) continue;
-            const s = mem.u32(BOSSES.files + n * 8), e = mem.u32(BOSSES.files + n * 8 + 4);
+        for (let n = 0; n < BOSSES.count; n++) {
+            const p = BOSSES.placements + n * BP.size;
+            if (mem.u16(p + BP.bossMap) !== h.map || mem.u16(p + BP.bossSubmap) !== room.index) continue;
+            const s = mem.u32(BOSSES.files + n * BF.size + BF.fileStart), e = mem.u32(BOSSES.files + n * BF.size + BF.fileEnd);
             mem.map(BOSSES.fileRam, rom.subarray(s, e), 'boss file');
-            const x = mem.f32(p + 0xC), z = mem.f32(p + 0x10), rec = BOSSES.base + n * 0x38;
-            actors.push({ kind: 'boss', index: n, name: BOSSES.names[n], addr: mem.u32(p + 8), x, y: pollFloor(mem, room, 0, x, z), z, yrot: mem.f32(p + 0x14), scale: mem.f32(rec + 0x20), flags: 1 });
+            const x = mem.f32(p + BP.x), z = mem.f32(p + BP.z), rec = BOSSES.base + n * MB.size;
+            actors.push({ kind: 'boss', index: n, name: BOSSES.names[n], addr: mem.u32(p + BP.anims), x, y: pollFloor(mem, room, 0, x, z), z, yrot: mem.f32(p + BP.yrot), scale: mem.f32(rec + MB.modelScale), flags: 1 });
         }
         return actors;
     }
@@ -480,8 +645,11 @@
         billboard: { geom: 0x32205, omH: 0x182C00, omL: 0x0C1849D8, combine: [0x327EC5, 0xFFFFFA38], prim: [255, 255, 255, 255], env: [0, 0, 0, 255], tex: { on: 1, tile: 0, ss: 0x8000, st: 0x8000 } },
         scrolling: { geom: 0x32205, omH: 0x182C00, omL: 0xC81049D8, combine: [0x121A04, 0xFFFFFFF8], prim: [255, 255, 255, 255], env: [0, 0, 0, 255], tex: { on: 1, tile: 0, ss: 0x8000, st: 0x8000 } },
     };
-    // DrawMapBillboards' scrolling props, by kind - 0x40: the texture (RGBA16, 32 wide) and its height.
-    const SCROLL_TEXTURES = [0x801093B0, 0x8010A3B0, 0x80129D10, 0x80160B30, 0x8014DA40], SCROLL_HEIGHTS = [0x40, 0x40, 0x20, 0x40, 0x20];
+    // DrawMapBillboards' scrolling props, by kind - 0x40: the texture (RGBA16, 32 wide) and its height. A code fact, the code's own: its
+    // function statics sTextures and sHeights (src/E2A0.c), which the catalogue cannot name (a function's statics have no symbol in
+    // the build). The textures are found by their names, where this build's catalogue puts them.
+    const SCROLL_TEXTURE_NAMES = ['gGameplayCommonTex_093B0', 'gGameplayCommonTex_0A3B0', 'gMap32Tex_18', 'gMap17Tex_06', 'gMap27Tex_17'];
+    const SCROLL_HEIGHTS = [0x40, 0x40, 0x20, 0x40, 0x20];
 
     const placedMatrix = t => buildActorMatrix(0, t.angle * 0.017453292519943295, 0, t.scale, t.x, t.y, t.z);    // guPosition(0, angle, 0, ...): the same matrix
 
@@ -498,7 +666,7 @@
             else groups.other[k.toString(16)] = (groups.other[k.toString(16)] || 0) + 1;
         }
         const lights = rsp.lights;
-        const dl = t => mem.u32(h.geometry + t.index * 0x20 + 0x10);
+        const dl = t => mem.u32(h.geometry + t.index * K.ModelGeometry.size + K.ModelGeometry.dl);
         const draw = t => { const d = dl(t); if (d) { rsp.mtx = placedMatrix(t); rsp.run(d); } };
         rsp.reset();
         rsp.setState(ROOM_STATES.plain); rsp.lights = lights;
@@ -512,7 +680,7 @@
         for (const t of groups.scrolling) {
             rsp.setState(ROOM_STATES.scrolling); rsp.env = [0, 0, 0, alpha]; rsp.lights = lights;
             const kind = (t.flags & 0xFF) - 0x40;
-            rsp.loadScrollTexture(SCROLL_TEXTURES[kind], SCROLL_HEIGHTS[kind]);
+            rsp.loadScrollTexture(assetVram(SCROLL_TEXTURE_NAMES[kind]), SCROLL_HEIGHTS[kind]);
             draw(t);
         }
         return { opaque, groups, triCount: rsp.triCount };
@@ -523,7 +691,7 @@
         const lights = rsp.lights, types = new Set(props.map(t => t.index));
         rsp.reset();
         for (const type of types) {
-            const setup = mem.u32(h.propGfx + type * 8), model = mem.u32(h.propGfx + type * 8 + 4);
+            const PG = K.MapPropGfx, setup = mem.u32(h.propGfx + type * PG.size + PG.setup), model = mem.u32(h.propGfx + type * PG.size + PG.model);
             rsp.setState(ROOM_STATES.prop); rsp.lights = lights;
             rsp.mtx = buildActorMatrix(0, 0, 0, 1, 0, 0, 0);
             if (setup) rsp.run(setup);
@@ -537,33 +705,34 @@
 
     // ---------------------------------------------------------------- reading a model (AnimEntry, ModelPart, ModelKeyFrame)
 
-    /** AnimEntry, 0xC: s16 count, s16 frames, ModelPart* parts, Gfx** dlists. */
+    /** AnimEntry: count, frames, parts (ModelPart*), dlists (Gfx**). */
     function readAnimEntry(mem, addr) {
-        return { addr, count: mem.s16(addr), frames: mem.s16(addr + 2), partsAddr: mem.u32(addr + 4), dlistsAddr: mem.u32(addr + 8) };
+        const A = K.AnimEntry;
+        return { addr, count: mem.s16(addr + A.count), frames: mem.s16(addr + A.frames), partsAddr: mem.u32(addr + A.parts), dlistsAddr: mem.u32(addr + A.dlists) };
     }
 
-    /** ModelPart, 0x20, and its ModelKeyFrame records, 0x34 each. */
+    /** ModelPart, and its ModelKeyFrame records: nine channels from x (x, y, z, three angles, three scales), then the spline's terms. */
     function readParts(mem, entry) {
-        const parts = [];
+        const parts = [], P = K.ModelPart, KF = K.ModelKeyFrame;
         for (let i = 0; i < entry.count; i++) {
-            const a = entry.partsAddr + i * 0x20;
+            const a = entry.partsAddr + i * P.size;
             const part = {
                 index: i,
-                keysAddr: mem.u32(a), keyCount: mem.u16(a + 4), frames: mem.u16(a + 6),
-                pivot: [mem.f32(a + 8), mem.f32(a + 0xC), mem.f32(a + 0x10)],
-                parent: mem.s8(a + 0x14),       // parent part + 1; 0 = a root
-                dlist: mem.s8(a + 0x15),        // -1 = none
-                flags: mem.u8(a + 0x16),        // bit 0 = face the camera, bit 1 = record its position
-                dlistFrames: mem.u32(a + 0x18), // per-frame display list indices, or 0
-                dlistFrameCount: mem.u16(a + 0x1C),
+                keysAddr: mem.u32(a + P.keys), keyCount: mem.u16(a + P.keyCount), frames: mem.u16(a + P.frames),
+                pivot: [0, 1, 2].map(c => mem.f32(a + P.pivot + 4 * c)),
+                parent: mem.s8(a + P.parent),       // parent part + 1; 0 = a root
+                dlist: mem.s8(a + P.dlist),         // -1 = none
+                flags: mem.u8(a + P.flags),         // bit 0 = face the camera, bit 1 = record its position
+                dlistFrames: mem.u32(a + P.dlistFrames), // per-frame display list indices, or 0
+                dlistFrameCount: mem.u16(a + P.dlistFrameCount),
                 keys: [],
             };
             for (let k = 0; k < part.keyCount; k++) {
-                const ka = part.keysAddr + k * 0x34, ch = new Float64Array(9);
-                for (let c = 0; c < 9; c++) ch[c] = mem.f32(ka + c * 4);
+                const ka = part.keysAddr + k * KF.size, ch = new Float64Array(9);
+                for (let c = 0; c < 9; c++) ch[c] = mem.f32(ka + KF.x + c * 4);
                 part.keys.push({
-                    ch, tension: mem.f32(ka + 0x24), continuity: mem.f32(ka + 0x28), bias: mem.f32(ka + 0x2C),
-                    linear: mem.u16(ka + 0x30), frame: mem.u16(ka + 0x32),
+                    ch, tension: mem.f32(ka + KF.tension), continuity: mem.f32(ka + KF.continuity), bias: mem.f32(ka + KF.bias),
+                    linear: mem.u16(ka + KF.linear), frame: mem.u16(ka + KF.frame),
                 });
             }
             parts.push(part);
@@ -578,9 +747,9 @@
      */
     function listAnims(mem, addr, base, size) {
         const out = [], inside = a => (mem.phys(a) >= base && mem.phys(a) < base + size);
-        for (let i = 0; i < 64; i++) {
-            const a = addr + i * 12;
-            if (!mem.has(a, 12)) break;
+        for (let i = 0, n = K.AnimEntry.size; i < 64; i++) {
+            const a = addr + i * n;
+            if (!mem.has(a, n)) break;
             const e = readAnimEntry(mem, a);
             if (!(e.count > 0 && e.count < 64 && e.frames > 0 && inside(e.partsAddr) && inside(e.dlistsAddr))) break;
             if (out.length && e.dlistsAddr !== out[0].dlistsAddr) break;
@@ -1096,7 +1265,8 @@
     }
 
     root.ModelCore = {
-        JP_SHA1, normalizeRom, sha1, Mem, BATTLE_PLACES, BOSSES, WALKTHROUGH, monsterLocations,
+        JP_SHA1, normalizeRom, sha1, Mem, BATTLE_PLACES, bosses, WALKTHROUGH, monsterLocations,
+        setCatalogue, checkRecords, table, block, region, symbol, assetVram, layouts: () => K,
         MAP_NAMES, MAP_STORY, NPC_NAMES, npcMemory, listNpcModels, mapHeader, mapMemory, mapSky, compileSky, dayPalette, readRoom, roomLights, compileRoom, compileProps, roomActors, compileActors, actorLights, modelKind, placedMatrix, ROOM_STATES, pollFloor, ITEM_NAMES, readAnimEntry, readParts, listAnims, sampleSpline, buildActorMatrix, mul, posePart, readMtx, advance,
         Rsp, decodeCombine, decodeTile,
     };

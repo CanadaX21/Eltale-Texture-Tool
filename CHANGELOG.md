@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: models and maps from the decompilation's records
+
+The viewer now finds everything it reads through the catalogue's records: the monster sets, the boss files and their tables, Brian's animations, the NPC files, the maps, their rooms and skies, at the tables, blocks and RAM areas where the build put them, each record read by the layout the decompilation's C types give it. It used to carry the original ROM's addresses itself.
+
+**New**
+- A ROM you built from the decompilation opens with its models and maps too, read through the catalogue its build wrote. A catalogue without records, or one whose records don't hold the ROM, opens the textures only, and the page says why.
+
+**Changed**
+- On the original ROM, every model, room and texture comes out as in 2.1.0.
+- 83 textures the tool defined itself now come from the catalogue, which has come to hold them: the Controller Pak menu's, the flames, the map dust's and the spirit sparkle's frames (windows of their strips) and ten menu-sheet sprites the catalogue gives as table entries. 5 remain the tool's own, each with its evidence. A catalogue from an older decompilation build, which doesn't hold those textures yet, can't serve them, and the page lists them. The swatches of the sky's day palettes and rotating palette come from the catalogue too.
+- Two Controller Pak files have new names. The up arrow is 16 x 15, as stored: the game draws it 16 x 22, and the last 7 rows it draws are the down arrow's first 7, which the down arrow's file holds. The glyph sheet starts 4 bytes earlier, at 0xDA9BFC, and is 64 x 204, shown on the glyphs' first colours, as the decompilation's asset is. Your files with the old names still build as before.
+- `manifest.csv` names a menu-sheet table entry in its asset column (`gMenuDigitTextures[2]`); `rom.json` and `coverage.txt` give the schema of the catalogue used (3).
+
 ## 2.1.0: textures from the decompilation's catalogue
 
 What the tool knows about each texture now comes from the Eltale Monsters decompilation: a catalogue its build writes of every image and palette, which the tool ships for the original ROM. It used to come from the tool's own scan of the ROM.

@@ -98,7 +98,7 @@ def export(rom, out, catalogue=None, sheets=True, over_export=False):
             sheet(rom, rows, os.path.join(out, *fo.split('/'), '_sheet.png'))
     with open(os.path.join(out, 'coverage.txt'), 'w', encoding='utf-8') as f:
         f.write('Eltale Monsters (Japan): the textures of %s, by the catalogue (schema %d, %d assets; %d moved and %d changed from the original).\n\n'
-                % ('the original Japanese ROM' if build['kind'] == 'original' else 'a modified build', TC.SCHEMAS[0], build['assets'], build['moved'], build['changed']))
+                % ('the original Japanese ROM' if build['kind'] == 'original' else 'a modified build', build['schema'], build['assets'], build['moved'], build['changed']))
         f.write('%d files in %d folders:\n' % (len(records), len(folders)))
         for k, v in collections.Counter(t['definition'] for t in records).most_common():
             f.write('  %5d  %s\n' % (v, k))

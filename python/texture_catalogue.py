@@ -15,7 +15,7 @@ What is shown, and what is stored:
 import collections, csv, hashlib, io, json, os, re
 
 JP_SHA1 = '4161b5c100ec82b0241b20ca8f81366e23564ccb'
-SCHEMAS = (2,)
+SCHEMAS = (2, 3)
 HERE = os.path.dirname(os.path.abspath(__file__))
 TAIL = re.compile(r'_([0-9A-F]{6})_(\d+)x(\d+)_([a-z]+)(\d+)(?:_pal([0-9A-F]{6}))?\.png$')
 PRESENTATION = dict(name='', name_source='', users='', also='', rm='', source='', note='', pal_src='', clear0=False, opaque=False)
@@ -106,7 +106,9 @@ def check_catalogue(cat):
             raise CatalogueError('This catalogue is damaged: asset %s.' % (a.get('id') if isinstance(a, dict) else '?'))
         seen.add(a['id'])
     for r in cat['references']:
-        if not isinstance(r, dict) or r.get('asset') not in seen or not isinstance(r.get('offset'), str):
+        # schema 3: a table entry that starts in no asset (a parallel table's view) has asset None and names where it starts
+        view = isinstance(r, dict) and r.get('asset') is None and r.get('by') == 'table' and isinstance(r.get('start'), dict) and isinstance(r.get('drawn'), dict)
+        if not isinstance(r, dict) or not (view or r.get('asset') in seen and isinstance(r.get('offset'), str)):
             raise CatalogueError('This catalogue is damaged: a reference of %s.' % (r.get('asset') if isinstance(r, dict) else '?'))
 
 
@@ -162,13 +164,22 @@ def rename(name, w, h, fmt, siz):
     return '%s_%s_%dx%d_%s%d%s.png' % (name[:m.start()], m[1], w, h, fmt.lower(), siz, '_pal' + m[6] if m[6] and fmt == 'CI' else '')
 
 
+def view_of(cat, view):
+    """the catalogue's reference for a table entry that starts in no asset (schema 3): {"table", "entry"} -> the reference, or None"""
+    for r in cat.get('references', []):
+        if r.get('asset') is None and r.get('by') == 'table' and r['in'].get('symbol') == view['table'] and r.get('entry') == view['entry']:
+            return r
+    return None
+
+
 def join(cat, defs, rom, shipped=None):
     """(records, unavailable, retired): one record per file the tool exports, in the definitions' order; the definitions this catalogue and
     ROM can't serve, with the reason; the retired file names' old definitions where the ROM still holds their bytes"""
     A = {a['id']: a for a in cat['assets']}
     refs = collections.defaultdict(list)
     for r in cat['references']:
-        refs[r['asset']].append(r)
+        if r['asset'] is not None:
+            refs[r['asset']].append(r)
     ship = {a['id']: a for a in shipped['assets']} if shipped else {}
     original = hashlib.sha1(rom).hexdigest() == JP_SHA1
     records, unavailable = [], []
@@ -201,7 +212,7 @@ def join(cat, defs, rom, shipped=None):
     for row in defs['rows'] + defs.get('new_rows', []):
         t = dict(PRESENTATION)
         t.update({k: v for k, v in row.items() if k in PRESENTATION or k in ('file', 'folder')})
-        t.update(pal=None, pal_key=None, pal_n=0, palette_asset='', palette_given='', overlaps=[], retired=None, new=bool(row.get('new')))
+        t.update(pal=None, pal_key=None, pal_n=0, palette_asset='', palette_given='', overlaps=[], retired=None, new=bool(row.get('new')), view='')
         d = row['definition']
         try:
             if 'supplement' in d:
@@ -210,6 +221,20 @@ def join(cat, defs, rom, shipped=None):
                     raise Unavailable('not found unchanged at its original offset 0x%X in this ROM' % s['rom'])
                 t.update(rom=s['rom'], key=s['rom'], fmt=s['fmt'], siz=s['siz'], w=s['w'], h=s['h'], rb=s['row_bytes'], asset='', definition='supplement',
                          evidence=s['evidence'], overlaps=s.get('overlaps', []), ram=row.get('ram', 0) if original else 0)
+            elif 'view' in d:
+                # a table entry that starts in no catalogued asset (schema 3, a parallel table's view): where it starts and the size the
+                # code draws it at, from the catalogue's reference; its bytes are those of the assets it reaches
+                v, w = view_of(cat, d['view']), view_of(shipped, d['view']) if shipped else None
+                if v is None or not v['start'].get('rom'):
+                    raise Unavailable('the catalogue has no view %s[%d]' % (d['view']['table'], d['view']['entry']))
+                dr, w = v['drawn'], w or v
+                t.update(rom=hx(v['start']['rom']), key=hx(w['start']['rom']), fmt=dr['fmt'], siz=dr['bits'], w=dr['width'], h=dr['height'],
+                         rb=row_bytes_of(dr['width'], dr['bits']), asset='', view='%s[%d]' % (d['view']['table'], d['view']['entry']),
+                         definition="catalogue: a table entry at its parallel table's size", overlaps=list(v.get('reaches', [])),
+                         evidence="%s[%d] (%s) starts at %s and is drawn at its parallel table's size" % (d['view']['table'], d['view']['entry'],
+                                                                                                         v['in']['file'], v['start']['symbol']))
+                vram, base = hx(v['start'].get('vram') or 0), hx(w['start'].get('vram') or 0)
+                t['ram'] = 0 if not row.get('ram') else row['ram'] if vram == base else vram if base and row['ram'] == base else 0
             else:
                 a = A.get(d['asset'])
                 if not a or a['kind'] != 'texture':
@@ -234,8 +259,11 @@ def join(cat, defs, rom, shipped=None):
                         raise Unavailable('no reference in this catalogue draws its %s%d %dx%d window at +0x%X' % (d['fmt'], d['siz'], d['w'], d['h'], off))
                     t.update(fmt=d['fmt'], siz=d['siz'], w=d['w'], h=d['h'], rb=d['row_bytes'], definition='catalogue: a drawn window')
                 elif use == 'window':
-                    if not f.get('width') or d['w'] > f['width'] or d['h'] > f['height']:
+                    # the top-left w x h of the stored image, or from its row "row" down (a frame of a strip the code steps through)
+                    first = d.get('row', 0)
+                    if not f.get('width') or d['w'] > f['width'] or first + d['h'] > f['height']:
                         raise Unavailable('its %dx%d window no longer fits %s' % (d['w'], d['h'], a['id']))
+                    off = first * f['row_bytes']
                     t.update(fmt=f['fmt'], siz=f['bits'], w=d['w'], h=d['h'], rb=f['row_bytes'], definition='tool: a window of the stored image')
                 else:
                     raise Unavailable('unknown definition %r' % use)
@@ -299,6 +327,7 @@ def load(rom, catalogue=None):
                              % hashlib.sha1(rom).hexdigest())
     build = check_rom(cat, rom)
     build['fingerprint'] = fingerprint(cat)
+    build['schema'] = cat['schema']
     records, unavailable, retired = join(cat, defs, rom, shipped)
     tool_bad = [u for u in unavailable if 'not found unchanged at its original offset' in u[1]]
     # only with the catalogue the tool ships: a decomp build's own catalogue may describe a build that changed bytes no asset holds, and then
@@ -421,7 +450,7 @@ def manifest_row(rom, t):
     return ['0x%06X' % t['key'], t['file'], t['folder'], t['name'], t['name_source'], '0x%06X' % t['rom'], '0x%08X' % t['ram'] if t['ram'] else '',
             '%s%d' % (t['fmt'], t['siz']), t['w'], t['h'], t['rb'], len(r), '0x%06X' % t['pal'] if t['pal'] is not None else '',
             t['pal_src'] or ('none found' if t['fmt'] == 'CI' else ''), hashlib.md5(r).hexdigest(), t['users'], t['also'], t['rm'], t['source'], t['note'],
-            t['asset'] or 'supplement', t['definition'] + ('; palette: the tool\'s' if t['palette_given'] == 'tool' and t['asset'] else ''), t['palette_asset'],
+            t['asset'] or t.get('view') or 'supplement', t['definition'] + ('; palette: the tool\'s' if t['palette_given'] == 'tool' and t['asset'] else ''), t['palette_asset'],
             ('all %d 0' % sa[1] if sa[0] == sa[1] else '%d of %d 0' % sa) if sa and sa[0] else '', '; '.join(shown)]
 
 
@@ -437,7 +466,7 @@ def manifest(rom, records):
 def rom_json(build):
     return json.dumps(dict(rom='the original Japanese ROM' if build['kind'] == 'original' else 'a modified build', sha1=build['sha1'],
                            ids_are_offsets_in='the original Japanese ROM', original_rom_sha1=JP_SHA1,
-                           catalogue=dict(schema=SCHEMAS[0], fingerprint=build['fingerprint'], assets=build['assets'], moved=build['moved'], changed=build['changed'])), indent=1)
+                           catalogue=dict(schema=build['schema'], fingerprint=build['fingerprint'], assets=build['assets'], moved=build['moved'], changed=build['changed'])), indent=1)
 
 
 def swatches(rom, cat, defs):
@@ -450,6 +479,13 @@ def swatches(rom, cat, defs):
             if not P:
                 continue
             o, key = hx(P['build']['rom']) + s['offset'], hx(P['original']['rom']) + s['offset']
+        elif 'block' in s:
+            # a palette inside a block of the catalogue's records (schema 3: the sky's day palettes, the rotating palette), where this
+            # build put the block, while its bytes are the ones the catalogue says
+            B = next((b for b in cat.get('blocks', []) if b['segment'] == s['block']), None)
+            if not B or s['offset'] + 2 * s['colours'] > hx(B['build']['size']) or not span_ok(rom, hx(B['build']['rom']), hx(B['build']['size']), B['build']['sha1']):
+                continue
+            o, key = hx(B['build']['rom']) + s['offset'], hx(B['original']['rom']) + s['offset']
         elif span_ok(rom, s['rom'], 2 * s['colours'], s['sha1']):
             o = key = s['rom']
         else:
