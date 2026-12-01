@@ -61,7 +61,7 @@
     const TT = globalThis.TextureTool, work = new Workspace(), workReady = work.init();
     const mod = { files: [], tints: {}, result: null, importers: {}, edited: new Set(), stamps: '' };
     let origRom = null, texFolder = null, selRow = null, replaceFor = null;
-    let loadedCatalogue = null, texturesOnly = false;      // a catalogue a decomp build wrote, for the ROM it wrote: then the page is textures only
+    let loadedCatalogue = null, texturesOnly = false;      // a catalogue a decomp build wrote, for the ROM it wrote; textures only where its records don't hold the ROM
     const keys = new Set();
     const cam = { yaw: 0.45, pitch: 0.12, dist: 330, target: [0, 74, 0] };
 
