@@ -4,7 +4,7 @@
 //
 // A plain script, not an ES module: browsers refuse module scripts on file://, and this page is opened from disk.
 //
-// The maths are ported from the decomp's functions, named next to each one (src/20DA0.c, 27600.c, 27A90.c).
+// The maths are ported from the decomp's functions, named next to each one (src/game/model.c, src/game/spline.c, src/game/math.c).
 // The microcode is F3DEX 1.23.
 (function (root) {
     'use strict';
@@ -297,7 +297,7 @@
         return out;
     }
 
-    // ---------------------------------------------------------------- maps: what LoadMap (src/E2A0.c) puts in RAM, and what a room holds
+    // ---------------------------------------------------------------- maps: what LoadMap (src/game/map.c) puts in RAM, and what a room holds
 
     const MAP_NAMES = ['Melrode', 'Dondoran', 'Holy Plains', 'Dondoran Flats', 'Larapool', 'West Carmagh', 'Normoon', 'East Limelin', 'Limelin',
         'Dindom Dries', 'Shamwood', 'Baragoon Moor', 'Isle of Skye', 'Melrode Monastery', 'Dondoran Castle', 'Melrode buildings', 'Dondoran buildings',
@@ -391,7 +391,7 @@
      * puts it (main as the boot copies it, with the bytes after it to main_tail's end; segment 1 in its RAM region, the segment
      * register set there), and what LoadMap copies into main's buffers: the maps' day palettes (block sky_palettes) into gMapDayPalettes,
      * a faded copy into gMapPalette (here the first palettes: a capture is within rounding of the original), the rotating palette into
-     * gRotatingPalette. The code's own facts, kept here (LoadMap, src/E2A0.c): a map with flag bit 1 (an interior) loads
+     * gRotatingPalette. The code's own facts, kept here (LoadMap, src/game/map.c): a map with flag bit 1 (an interior) loads
      * interiors_common; one with any of bits 0-2 its region block (gRegionBlocks' three words: ROM start, end, RAM); maps 3, 5, 7 and 12
      * load field_shared.
      */
@@ -436,7 +436,7 @@
     }
 
     /**
-     * The sky record a room's light record names (gSkyRecords, SkyRecord.rom), as LoadMap copies it (src/E2A0.c): its palettes into
+     * The sky record a room's light record names (gSkyRecords, SkyRecord.rom), as LoadMap copies it (src/game/map.c): its palettes into
      * gSkyPalettes, the day's palette of them into gFadingPalette, its texture after them into gSkyTexture; each as long as its buffer.
      */
     function mapSky(mem, rom, record, time = 13500) {
@@ -647,7 +647,7 @@
         scrolling: { geom: 0x32205, omH: 0x182C00, omL: 0xC81049D8, combine: [0x121A04, 0xFFFFFFF8], prim: [255, 255, 255, 255], env: [0, 0, 0, 255], tex: { on: 1, tile: 0, ss: 0x8000, st: 0x8000 } },
     };
     // DrawMapBillboards' scrolling props, by kind - 0x40: the texture (RGBA16, 32 wide) and its height. A code fact, the code's own: its
-    // function statics sTextures and sHeights (src/E2A0.c), which the catalogue cannot name (a function's statics have no symbol in
+    // function statics sTextures and sHeights (src/game/map.c), which the catalogue cannot name (a function's statics have no symbol in
     // the build). The textures are found by their names, where this build's catalogue puts them.
     const SCROLL_TEXTURE_NAMES = ['gGameplayCommonTex_093B0', 'gGameplayCommonTex_0A3B0', 'gMap32Tex_18', 'gMap17Tex_06', 'gMap27Tex_17'];
     const SCROLL_HEIGHTS = [0x40, 0x40, 0x20, 0x40, 0x20];
@@ -759,7 +759,7 @@
         return out;
     }
 
-    // ---------------------------------------------------------------- SampleSpline, HermiteBasis (27600.c)
+    // ---------------------------------------------------------------- SampleSpline, HermiteBasis (src/game/spline.c)
 
     /** key: x, y, z, then the channels at +0xC, +0x10, +0x14 (angles in degrees), then three scales. */
     function sampleSpline(part, frame, key) {
@@ -793,7 +793,7 @@
         return key;
     }
 
-    // ---------------------------------------------------------------- matrices (27A90.c, 20DA0.c); mf[r][c] = m[r * 4 + c]
+    // ---------------------------------------------------------------- matrices (src/game/math.c, src/game/model.c); mf[r][c] = m[r * 4 + c]
 
     /** BuildSRTMatrix takes degrees, BuildActorMatrix (the same layout, one scale) radians. */
     function srt(rx, ry, rz, x, y, z, sx, sy, sz) {
@@ -862,7 +862,7 @@
     }
 
     /**
-     * One game tick of AdvanceAnimation (src/20DA0.c): the frame moves by the rate and wraps at the entry's length, the total
+     * One game tick of AdvanceAnimation (src/game/model.c): the frame moves by the rate and wraps at the entry's length, the total
      * moves by 1 whatever the rate. The total is what per-frame display lists read (Brian's blink).
      * loop false is the viewer's: at the end it goes back to frame 0, total 0, and sets state.ended.
      */
@@ -1117,7 +1117,7 @@
                         }
                         v.r = Math.min(255, r); v.g = Math.min(255, g); v.b = Math.min(255, b);
                     } else { v.r = v.g = v.b = 255; }
-                    if (this.geom & G_TEXTURE_GEN) {    // the normal against the camera's axes; gSPTexture(size << 6) = size texels (src/1B200.c)
+                    if (this.geom & G_TEXTURE_GEN) {    // the normal against the camera's axes; gSPTexture(size << 6) = size texels (src/game/effects.c)
                         this.stats.texgen++;
                         const X = this.lookX, Y = this.lookY;
                         v.s = ((wx * X[0] + wy * X[1] + wz * X[2]) * 0.5 + 0.5) * 1024 * ss;

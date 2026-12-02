@@ -1,6 +1,6 @@
 # Technical notes
 
-How the tool reads the game, and what it doesn't do yet. The [README](../README.md) is the place to start. Function names in brackets come from my own AI-assisted notes on the Eltale Monsters decompilation, so they may not match other copies of it.
+How the tool reads the game, and what it doesn't do yet. The [README](../README.md) is the place to start. Function names in brackets come from my own AI-assisted notes on the Eltale Monsters decompilation, so they may not match other copies of it. Source files are named as in [my published decompilation](https://github.com/CanadaX21/Eltale); [its README](https://github.com/CanadaX21/Eltale#source-file-names) maps each to its ROM-offset name, which other Quest 64 and Eltale decomps use.
 
 ## How it was checked
 
@@ -57,7 +57,7 @@ words, the scroll textures `DrawMapBillboards` names. The addresses below are th
   (0x80060F30), the order from the guide (a Quest 64 guide; Eltale's story order was not separately
   checked against it). A monster met in two areas is listed under both. Properties still gives its ROM set and model ID.
 - Each record in the base stats (0x38 B) holds its own model ID at +2, equal to its position in all 67. +0x20 is the game's
-  scale, +0x28 the hurt animation. Animations 0 and 1 are idle and walk (`src/9D50.c`); +0x2C and +0x30 are the AI options
+  scale, +0x28 the hurt animation. Animations 0 and 1 are idle and walk (`src/game/enemy.c`); +0x2C and +0x30 are the AI options
   (0x18 B each: +8 anim, +0xA next, +0xC recover), which name the rest. An animation none of those reach is labelled "not
   played": 2 for 64 monsters, 4 for 63, a few others. Mostly the length of walk or hurt. This is a reading of the tables and
   calls, not a run of the game.
@@ -88,7 +88,7 @@ before West Carmagh: the ferry from Dondoran Flats is how you get there. The ord
 it: each map has a door from one earlier in the list, and the game's boss numbers rise along it. That shows the order is possible and agrees
 with the bosses, not that it is the only order: several maps can be reached in more than one order.
 
-`LoadMap` (`src/E2A0.c`) decides what is in RAM, and `mapMemory` copies it, each block where the catalogue says: the map's file at its header's address, gameplay common at
+`LoadMap` (`src/game/map.c`) decides what is in RAM, and `mapMemory` copies it, each block where the catalogue says: the map's file at its header's address, gameplay common at
 0x80100000; with `flags & 2` interiors common at 0x8010FE00; with `flags & 7` a region block at 0x801F8000; for maps 3, 5, 7, 12 the shared
 field block at 0x801E0000; the room's sky record. The last word of a map's header is its room count.
 
@@ -107,7 +107,7 @@ field block at 0x801E0000; the room's sky record. The last word of a map's heade
 
 ## Sky and fog
 
-From the decomp (`E2A0.c` `DrawSky`, `12660.c`), all at midday in the viewer, as the lights are.
+From the decomp (`src/game/map.c` `DrawSky`, `src/game/lighting.c`), all at midday in the viewer, as the lights are.
 
 - A light key (0x3C B) is: time, ambient, two light colours, the fog colour, fog near, fog far. `UpdateMapLights` interpolates between keys; `gSPFogPosition` takes the range.
 - Background: the fog colour on maps with flag 0x80, else black. In front of it, if the light record's flag 4 is set, the sky record's display list around the camera (at camera y - 10), under white.
@@ -210,10 +210,10 @@ is for looking at one animation.
 
 - Monsters are drawn with the viewer's default lights, not those of their region or battle. Their lists set their own render modes.
 - Some animations move Brian a long way on purpose (root motion): 9 lies on the ground, 16 leaps. Zoom out or use In place. The game zeroes the root's x and z only in states 0xA and 0xB, so In place is off by default.
-- The animation labels come from the `SetAnimation` calls in `src/3F50.c`. 4, 5, 6, 19, 20 and 21 have no call there, so they stay numbers. No label has been checked by watching the game.
+- The animation labels come from the `SetAnimation` calls in `src/game/player.c`. 4, 5, 6, 19, 20 and 21 have no call there, so they stay numbers. No label has been checked by watching the game.
 - A model's lights are the ones from that frame of map 0, not chosen per map. Fog is not drawn on models, and the game's model mode has fog on.
 - Billboard parts (flag 1) are drawn as ordinary parts. Brian has none in any of the 30 animations.
-- Texture generation (16 of Brian's vertices a frame) follows the camera. In the test frame the game's look-at axes equal its view matrix's right and up, signs included, and the viewer takes its axes the same way. Scale: `gSPTexture(size << 6)` = `size` texels (src/1B200.c).
+- Texture generation (16 of Brian's vertices a frame) follows the camera. In the test frame the game's look-at axes equal its view matrix's right and up, signs included, and the viewer takes its axes the same way. Scale: `gSPTexture(size << 6)` = `size` texels (src/game/effects.c).
 - Blending is a simplified reading of the render mode: opaque, cut-out or alpha blend.
 - A headless browser cannot work a native dialog, so the folder picker and the permission prompt after a reload are untested. The tests run the same folder code on the browser's private folder over a local server. The lists of
   Brian, Zelse and Hell Hound equal the Texture Tool's for those models; the NPCs' and the rooms' were not compared that way.

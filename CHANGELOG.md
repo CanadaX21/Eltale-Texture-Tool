@@ -12,6 +12,7 @@ The viewer now finds everything it reads through the catalogue's records: the mo
 - 83 textures the tool defined itself now come from the catalogue, which has come to hold them: the Controller Pak menu's, the flames, the map dust's and the spirit sparkle's frames (windows of their strips) and ten menu-sheet sprites the catalogue gives as table entries. 5 remain the tool's own, each with its evidence. A catalogue from an older decompilation build, which doesn't hold those textures yet, can't serve them, and the page lists them. The swatches of the sky's day palettes and rotating palette come from the catalogue too.
 - Two Controller Pak files have new names. The up arrow is 16 x 15, as stored: the game draws it 16 x 22, and the last 7 rows it draws are the down arrow's first 7, which the down arrow's file holds. The glyph sheet starts 4 bytes earlier, at 0xDA9BFC, and is 64 x 204, shown on the glyphs' first colours, as the decompilation's asset is. Your files with the old names still build as before.
 - `manifest.csv` names a menu-sheet table entry in its asset column (`gMenuDigitTextures[2]`); `rom.json` and `coverage.txt` give the schema of the catalogue used (3).
+- Evidence and notes name the decompilation's source files as its published repository does: `src/game/map.c`, for example, which 2.1.0 called `src/E2A0.c`. The technical notes say where each one's ROM-offset name is.
 
 ## 2.1.0: textures from the decompilation's catalogue
 
