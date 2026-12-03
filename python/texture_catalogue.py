@@ -4,7 +4,8 @@ The catalogue (catalogue_jp.js, or the catalogue a decomp build writes: build/el
 its identity, its bytes in the original ROM and where the build that wrote the catalogue put them, its format and size, and the palettes
 and windows the game's own references draw it with. The tool's definitions (texture_defs.js) say what the tool exports and how it shows it:
 file names, folders, names, and its own readings where the catalogue has none, each with its evidence: a window inside a stored image, a
-palette or format a record draws it with, and the supplement, textures no catalogued asset holds. load() checks the catalogue, checks the
+palette or format a record draws it with (a "supplement", a texture no catalogued asset holds, is still read, but
+the packager refuses one). load() checks the catalogue, checks the
 ROM against it, and joins the two into one record per exported file; the exporter and the importer read only those records.
 
 What is shown, and what is stored:
