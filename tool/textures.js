@@ -174,8 +174,8 @@
                     if (!v || !v.start.rom) throw new Unavailable(`the catalogue has no view ${d.view.table}[${d.view.entry}]`);
                     const dr = v.drawn;
                     Object.assign(t, { rom: hx(v.start.rom), key: hx(w.start.rom), fmt: dr.fmt, siz: dr.bits, w: dr.width, h: dr.height, rb: rowBytesOf(dr.width, dr.bits), asset: '',
-                        view: `${d.view.table}[${d.view.entry}]`, definition: "catalogue: a table entry at its parallel table's size", overlaps: [...(v.reaches || [])],
-                        evidence: `${d.view.table}[${d.view.entry}] (${v.in.file}) starts at ${v.start.symbol} and is drawn at its parallel table's size` });
+                        view: `${d.view.table}[${d.view.entry}]`, definition: "catalogue: a table entry at the size the code draws it", overlaps: [...(v.reaches || [])],
+                        evidence: `${d.view.table}[${d.view.entry}] (${v.in.file}) starts at ${v.start.symbol} and is drawn at the size its table or record gives` });
                     const vram = hx(v.start.vram || 0), base = hx(w.start.vram || 0);
                     t.ram = !row.ram ? 0 : vram === base ? row.ram : base && row.ram === base ? vram : 0;
                 } else {

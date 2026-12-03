@@ -222,7 +222,7 @@ def join(cat, defs, rom, shipped=None):
                 t.update(rom=s['rom'], key=s['rom'], fmt=s['fmt'], siz=s['siz'], w=s['w'], h=s['h'], rb=s['row_bytes'], asset='', definition='supplement',
                          evidence=s['evidence'], overlaps=s.get('overlaps', []), ram=row.get('ram', 0) if original else 0)
             elif 'view' in d:
-                # a table entry that starts in no catalogued asset (schema 3, a parallel table's view): where it starts and the size the
+                # a table entry that starts in no catalogued asset (schema 3, a parallel table's or a record's view): where it starts and the size the
                 # code draws it at, from the catalogue's reference; its bytes are those of the assets it reaches
                 v, w = view_of(cat, d['view']), view_of(shipped, d['view']) if shipped else None
                 if v is None or not v['start'].get('rom'):
@@ -230,8 +230,8 @@ def join(cat, defs, rom, shipped=None):
                 dr, w = v['drawn'], w or v
                 t.update(rom=hx(v['start']['rom']), key=hx(w['start']['rom']), fmt=dr['fmt'], siz=dr['bits'], w=dr['width'], h=dr['height'],
                          rb=row_bytes_of(dr['width'], dr['bits']), asset='', view='%s[%d]' % (d['view']['table'], d['view']['entry']),
-                         definition="catalogue: a table entry at its parallel table's size", overlaps=list(v.get('reaches', [])),
-                         evidence="%s[%d] (%s) starts at %s and is drawn at its parallel table's size" % (d['view']['table'], d['view']['entry'],
+                         definition="catalogue: a table entry at the size the code draws it", overlaps=list(v.get('reaches', [])),
+                         evidence="%s[%d] (%s) starts at %s and is drawn at the size its table or record gives" % (d['view']['table'], d['view']['entry'],
                                                                                                          v['in']['file'], v['start']['symbol']))
                 vram, base = hx(v['start'].get('vram') or 0), hx(w['start'].get('vram') or 0)
                 t['ram'] = 0 if not row.get('ram') else row['ram'] if vram == base else vram if base and row['ram'] == base else 0
