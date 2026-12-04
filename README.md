@@ -1,6 +1,6 @@
 # Eltale Monsters Texture Tool
 
-Version 2.2.0
+Version 2.3.0
 
 I built this so anyone with the original game can look inside it and change how it looks. Open one page in your browser and you can walk through every model and room of the Japanese ROM of Eltale Monsters,
 replace textures, change colours, watch the change appear on the model, and build a new ROM to play. There's nothing to install.

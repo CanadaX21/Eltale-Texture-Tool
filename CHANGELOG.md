@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.3.0: the tool's own textures from the decompilation's catalogue
+
+The tool defines no texture of its own any more: every texture it exports is a catalogued image, or a view the
+catalogue gives.
+
+**Changed**
+- The five textures the tool still defined itself now come from the decompilation's catalogue, which has come to hold
+  them. Their files, names and pixels are the same as in 2.2.0.
+  - Three textures of the shared world blocks are catalogued images: gameplay_common's 32 x 32 at 0x0767A0, and region
+    0's and region 4's 32 x 64 at 0x0CC490 and 0x0E8180. The meshes that load them are typed now.
+  - The message window's edge and spell texture effect_033 are views: table entries the catalogue gives with no image
+    of their own, drawn at the size the window frame's tables or projectile material 33 gives.
+- A view's definition in `manifest.csv` reads "catalogue: a table entry at the size the code draws it" (it was "... at
+  its parallel table's size"): a view's size may come from the record that names it.
+- The bundled catalogue is the decompilation's thirteenth snapshot's: 3,487 images and palettes.
+
+**Known limitation**
+- The tool checks every catalogued image's bytes against the catalogue's hash. It does not check the bytes a view starts
+  in that no image holds: the message window's edge (1 byte), effect_033's first 0x108 bytes, and the ten menu-sheet
+  entries' 8 bytes each. The catalogue holds no hash for those bytes, and the tool does not make one up, so a ROM the
+  tool built that changed only them is not told apart by them.
+
 ## 2.2.0: models and maps from the decompilation's records
 
 The viewer now finds everything it reads through the catalogue's records: the monster sets, the boss files and their tables, Brian's animations, the NPC files, the maps, their rooms and skies, at the tables, blocks and RAM areas where the build put them, each record read by the layout the decompilation's C types give it. It used to carry the original ROM's addresses itself.
