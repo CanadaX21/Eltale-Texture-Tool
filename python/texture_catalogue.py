@@ -139,7 +139,12 @@ def check_rom(cat, rom):
     bad = [a for a in cat['assets'] if not span_ok(rom, hx(a['build']['rom']), hx(a['build']['size']), a['build']['sha1'])]
     # the bytes drawn windows read that no asset holds (a view's own bytes, the words between the images it reaches): each range by its hash, as an
     # asset's bytes are, so a ROM changed only there is told apart too
-    spans = [u for r in cat['references'] for u in (r.get('unheld') or [])]
+    spans, seen = [], set()                     # each range once, though several views read it
+    for r in cat['references']:
+        for u in r.get('unheld') or []:
+            if (u['rom'], u['size'], u['sha1']) not in seen:
+                seen.add((u['rom'], u['size'], u['sha1']))
+                spans.append(u)
     ubad = [u for u in spans if not span_ok(rom, hx(u['rom']), hx(u['size']), u['sha1'])]
     moved = sum(1 for a in cat['assets'] if a['build'].get('moved'))
     changed = sum(1 for a in cat['assets'] if a['build'].get('changed'))

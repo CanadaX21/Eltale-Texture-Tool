@@ -115,7 +115,9 @@
         const bad = cat.assets.filter(a => !spanOk(rom, hx(a.build.rom), hx(a.build.size), a.build.sha1));
         // the bytes drawn windows read that no asset holds (a view's own bytes, the words between the images it reaches): each range by its hash, as an
         // asset's bytes are, so a ROM changed only there is told apart too (texture_catalogue.check_rom: the same words)
-        const spans = cat.references.flatMap(r => r.unheld || []), ubad = spans.filter(u => !spanOk(rom, hx(u.rom), hx(u.size), u.sha1));
+        // each range once, though several views read it
+        const spans = [...new Map(cat.references.flatMap(r => r.unheld || []).map(u => [`${u.rom} ${u.size} ${u.sha1}`, u])).values()];
+        const ubad = spans.filter(u => !spanOk(rom, hx(u.rom), hx(u.size), u.sha1));
         const moved = cat.assets.filter(a => a.build.moved).length, changed = cat.assets.filter(a => a.build.changed).length;
         const originalLayout = !moved && !changed && cat.assets.every(a => a.build.rom === a.original.rom && a.build.sha1 === a.original.sha1);
         if (ubad.length) {
