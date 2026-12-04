@@ -98,6 +98,9 @@
         }
         // schema 3: a table entry that starts in no asset (a parallel table's view) has asset null and names where it starts
         for (const r of cat.references) if (!obj(r) || !(seen.has(r.asset) && str(r.offset) || r.asset === null && r.by === 'table' && obj(r.start) && obj(r.drawn))) throw new CatalogueError(`This catalogue is damaged: a reference of ${obj(r) ? r.asset : '?'}.`);
+        // the bytes its drawn window reads that no asset holds, each with its hash (the decomp's catalogue, `unheld`)
+        for (const r of cat.references) if (r.unheld != null && !(Array.isArray(r.unheld) && r.unheld.every(u => obj(u) && ['rom', 'size', 'sha1'].every(k => str(u[k])))))
+            throw new CatalogueError(`This catalogue is damaged: the window bytes of a reference of ${r.asset !== null ? r.asset : `${obj(r.in) ? r.in.symbol : undefined}[${r.entry}]`}.`);
     }
 
     /** The catalogue's identity: SHA-1 of its assets' build layer and formats, in identity order (texture_catalogue.fingerprint). */
@@ -110,8 +113,18 @@
 
     function checkRom(cat, rom, sha = sha1(rom)) {
         const bad = cat.assets.filter(a => !spanOk(rom, hx(a.build.rom), hx(a.build.size), a.build.sha1));
+        // the bytes drawn windows read that no asset holds (a view's own bytes, the words between the images it reaches): each range by its hash, as an
+        // asset's bytes are, so a ROM changed only there is told apart too (texture_catalogue.check_rom: the same words)
+        const spans = cat.references.flatMap(r => r.unheld || []), ubad = spans.filter(u => !spanOk(rom, hx(u.rom), hx(u.size), u.sha1));
         const moved = cat.assets.filter(a => a.build.moved).length, changed = cat.assets.filter(a => a.build.changed).length;
         const originalLayout = !moved && !changed && cat.assets.every(a => a.build.rom === a.original.rom && a.build.sha1 === a.original.sha1);
+        if (ubad.length) {
+            const first = [...bad.map(a => `${a.id} at 0x${hx(a.build.rom).toString(16).toUpperCase()}`), ...ubad.map(u => `window bytes at 0x${hx(u.rom).toString(16).toUpperCase()}`)].slice(0, 3).join(', ');
+            const both = `${bad.length} of its ${cat.assets.length} assets and ${ubad.length} of the ${spans.length} byte ranges its drawn windows read beyond them`;
+            if (sha === JP_SHA1) throw new CatalogueError(`This is the original Japanese ROM, but the catalogue describes a modified build: ${both} differ in this ROM (first ${first}). Open the ROM that build wrote.`);
+            if (originalLayout) throw new CatalogueError(`This ROM is not the original Japanese ROM (its SHA-1 is ${sha}), and ${both} hold other bytes in it (first ${first}). A ROM this tool built, or a patched ROM, is not a starting point: open the original, or a decomp build with the catalogue it wrote.`);
+            throw new CatalogueError(`This catalogue does not describe this ROM: ${both} are not where it says, or hold other bytes (first ${first}). Open the ROM the same build wrote, or load the catalogue that build wrote.`);
+        }
         if (!bad.length) return { kind: sha === JP_SHA1 ? 'original' : 'modified', moved, changed, assets: cat.assets.length, sha1: sha, original_layout: originalLayout };
         const first = bad.slice(0, 3).map(a => `${a.id} at 0x${hx(a.build.rom).toString(16).toUpperCase()}`).join(', ');
         if (sha === JP_SHA1) throw new CatalogueError(`This is the original Japanese ROM, but the catalogue describes a modified build: ${moved + changed} of its ${cat.assets.length} assets are moved or changed there (${bad.length} differ in this ROM, first ${first}). Open the ROM that build wrote.`);

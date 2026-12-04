@@ -111,6 +111,12 @@ def check_catalogue(cat):
         view = isinstance(r, dict) and r.get('asset') is None and r.get('by') == 'table' and isinstance(r.get('start'), dict) and isinstance(r.get('drawn'), dict)
         if not isinstance(r, dict) or not (view or r.get('asset') in seen and isinstance(r.get('offset'), str)):
             raise CatalogueError('This catalogue is damaged: a reference of %s.' % (r.get('asset') if isinstance(r, dict) else '?'))
+        # the bytes its drawn window reads that no asset holds, each with its hash (the decomp's catalogue, `unheld`)
+        un = r.get('unheld')
+        if un is not None and not (isinstance(un, list) and all(isinstance(u, dict) and all(isinstance(u.get(k), str) for k in ('rom', 'size', 'sha1'))
+                                                               for u in un)):
+            who = r['asset'] if r.get('asset') is not None else '%s[%s]' % ((r.get('in') or {}).get('symbol'), r.get('entry'))
+            raise CatalogueError('This catalogue is damaged: the window bytes of a reference of %s.' % who)
 
 
 def fingerprint(cat):
@@ -131,9 +137,25 @@ def check_rom(cat, rom):
     Returns {kind: original | modified, moved, changed, assets}; raises CatalogueError with what is wrong otherwise."""
     sha = hashlib.sha1(rom).hexdigest()
     bad = [a for a in cat['assets'] if not span_ok(rom, hx(a['build']['rom']), hx(a['build']['size']), a['build']['sha1'])]
+    # the bytes drawn windows read that no asset holds (a view's own bytes, the words between the images it reaches): each range by its hash, as an
+    # asset's bytes are, so a ROM changed only there is told apart too
+    spans = [u for r in cat['references'] for u in (r.get('unheld') or [])]
+    ubad = [u for u in spans if not span_ok(rom, hx(u['rom']), hx(u['size']), u['sha1'])]
     moved = sum(1 for a in cat['assets'] if a['build'].get('moved'))
     changed = sum(1 for a in cat['assets'] if a['build'].get('changed'))
     original_layout = not moved and not changed and all(a['build']['rom'] == a['original']['rom'] and a['build']['sha1'] == a['original']['sha1'] for a in cat['assets'])
+    if ubad:
+        first = ', '.join((['%s at 0x%X' % (a['id'], hx(a['build']['rom'])) for a in bad] + ['window bytes at 0x%X' % hx(u['rom']) for u in ubad])[:3])
+        both = '%d of its %d assets and %d of the %d byte ranges its drawn windows read beyond them' % (len(bad), len(cat['assets']), len(ubad), len(spans))
+        if sha == JP_SHA1:
+            raise CatalogueError('This is the original Japanese ROM, but the catalogue describes a modified build: %s differ in this ROM (first %s). '
+                                 'Open the ROM that build wrote.' % (both, first))
+        if original_layout:
+            raise CatalogueError('This ROM is not the original Japanese ROM (its SHA-1 is %s), and %s hold other bytes in it (first %s). A ROM this tool '
+                                 'built, or a patched ROM, is not a starting point: open the original, or a decomp build with the catalogue it wrote.'
+                                 % (sha, both, first))
+        raise CatalogueError('This catalogue does not describe this ROM: %s are not where it says, or hold other bytes (first %s). '
+                             'Open the ROM the same build wrote, or load the catalogue that build wrote.' % (both, first))
     if not bad:
         # with the original layout and another ROM, every asset is as in the original but other bytes differ: load() also checks the tool's own
         # textures there, which a ROM this tool built changes; code or display lists alone it cannot see
