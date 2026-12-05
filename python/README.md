@@ -1,6 +1,6 @@
 # The command-line version
 
-Version 2.3.0
+Version 2.4.0
 
 Since 2.0.0 the main tool is a page you open in your browser: see the [README](../README.md). These scripts are the command-line version, for
 anyone who prefers a terminal or drag and drop. They need Python and Pillow, and they build the same ROM as the page from the same files. They can't change

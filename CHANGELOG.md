@@ -1,5 +1,32 @@
 # Changelog
 
+## 2.4.0: alpha as the game's lists draw it, and every byte a view reads checked
+
+Exports now show each texture's transparency the way the game draws it, and the bytes a view reads that no image
+holds are checked as an image's are.
+
+**Changed**
+- A texture is exported opaque only where the game's display lists draw it ignoring its stored alpha. The tool now
+  takes that from the decompilation's catalogue, which reads the render state each list sets before it draws. 2.3.0
+  followed an earlier scan that took the render mode at the texture's load instead of at its draw, and counted
+  translucent modes as ignoring alpha.
+  - 93 textures the game draws cut out or translucent were exported opaque; they now keep their alpha.
+  - 9 textures the game draws ignoring their alpha were exported with it; they are now opaque, as drawn.
+  - 313 RGBA16 textures are exported opaque (397 in 2.3.0). `manifest.csv` says so for each (`shown`), and its
+    `render_mode` is the one the texture's lists set.
+- The tool now checks the bytes a view reads that no image holds, by the hashes the catalogue gives them, as it
+  checks an image's bytes. Those bytes are the message window's edge (1 byte), effect_033's first 0x108 bytes, and the
+  ten menu-sheet entries' own stored bytes with the end-command words and zero bytes between the images they reach
+  (0x10 to 0xA0 an entry).
+  - A ROM changed only there is now told apart, in the same words in the page and the command-line tool.
+  - Bytes that several views read count once.
+  - A catalogue without these hashes, from an older decompilation build, reads as before.
+- The bundled catalogue is the decompilation's fourteenth snapshot's: 3,487 images and palettes.
+
+**Fixed**
+- 2.3.0's known limitation is gone (above). Its notes gave the menu-sheet entries' unchecked bytes as 8 each; they are
+  0x10 to 0xA0 an entry, and its entry below now says so.
+
 ## 2.3.0: the tool's own textures from the decompilation's catalogue
 
 The tool defines no texture of its own any more: every texture it exports is a catalogued image, or a view the
@@ -19,8 +46,9 @@ catalogue gives.
 **Known limitation**
 - The tool checks every catalogued image's bytes against the catalogue's hash. It does not check the bytes a view starts
   in that no image holds: the message window's edge (1 byte), effect_033's first 0x108 bytes, and the ten menu-sheet
-  entries' 8 bytes each. The catalogue holds no hash for those bytes, and the tool does not make one up, so a ROM the
-  tool built that changed only them is not told apart by them.
+  entries' bytes outside any image, 0x10 to 0xA0 an entry (these notes first said 8 each). The catalogue holds no
+  hash for those bytes, and the tool does not make one up, so a ROM the tool built that changed only them is not
+  told apart by them. 2.4.0 checks them.
 
 ## 2.2.0: models and maps from the decompilation's records
 
