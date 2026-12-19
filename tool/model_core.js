@@ -4,7 +4,7 @@
 //
 // A plain script, not an ES module: browsers refuse module scripts on file://, and this page is opened from disk.
 //
-// The maths are ported from the decomp's functions, named next to each one (src/game/model.c, src/game/spline.c, src/game/math.c).
+// The maths are ported from the decomp's functions, named next to each one (src/actors/model.c, src/system/spline.c, src/system/math.c).
 // The microcode is F3DEX 1.23.
 (function (root) {
     'use strict';
@@ -110,8 +110,8 @@
     /** The members of each record type the readers use, by the decomp's names: K.<type>.<member> is its offset, K.<type>.size its size. */
     const READS = {
         sMapData: ['flags', 'romStart', 'romEnd', 'ram', 'geometry', 'modelSets', 'submaps', 'lights', 'propGfx', 'encounters', 'encounterSets', 'npcList', 'regionBlock', 'unk40'],
-        Submap: ['modelSet', 'light', 'doors', 'doorCount', 'entrances', 'unk10', 'area', 'flags'],
-        MapModelData: ['transform_count', 'model_count', 'tile_columns', 'tile_rows', 'min_x', 'min_z', 'tile_w', 'tile_d', 'transforms', 'tile_offsets', 'wall_defs', 'non_tiled', 'tile_flags'],
+        Submap: ['modelSet', 'light', 'doors', 'doorCount', 'entrances', 'entranceCount', 'area', 'flags'],
+        MapModelData: ['transform_count', 'model_count', 'tile_columns', 'tile_rows', 'min_x', 'min_z', 'tile_w', 'tile_d', 'transforms', 'tile_offsets', 'wall_defs', 'non_tiled', 'tileRange'],
         ModelTransform: ['x', 'y', 'z', 'angle', 'model_scale', 'index', 'flags'],
         MapDoor: ['x', 'z', 'angle', 'flags', 'keyItem', 'model', 'dest'],
         MapEntrance: ['x', 'z', 'yrot', 'doorModel'],
@@ -131,7 +131,7 @@
         EncounterPack: ['spawn_data', 'num_enemy_types'],
         EnemySpawnData: ['enemy_type'],
         MonsterSet: ['fileStart', 'fileEnd', 'anims', 'baseStats'],
-        MonsterBaseData: ['monsterID', 'modelScale', 'hitAnim', 'aiScriptNumber', 'aiOptions'],
+        MonsterBaseData: ['monsterID', 'modelScale', 'hitAnim', 'aiOptionCount', 'aiOptions'],
         EnemyAIOption: ['anim', 'next_anim', 'recover_anim'],
         BossPlacement: ['bossMap', 'bossSubmap', 'anims', 'x', 'z', 'yrot'],
         bossFile: ['fileStart', 'fileEnd'],
@@ -143,6 +143,12 @@
         ModelKeyFrame: ['x', 'tension', 'continuity', 'bias', 'linear', 'frame'],
     };
 
+    /** The names the decomp gave these before: a ROM built from an older source comes with a catalogue that has them, and opens by them. */
+    const FORMER = {
+        members: { Submap: { entranceCount: 'unk10' }, MapModelData: { tileRange: 'tile_flags' }, MonsterBaseData: { aiOptionCount: 'aiScriptNumber' } },
+        blocks: { day_palettes: 'sky_palettes' },
+    };
+
     /** Take a catalogue's records for the readers; throws, saying why, on one without them (schema 2) or missing a name they use. */
     function setCatalogue(cat) {
         if (!cat || !(cat.schema >= 3) || !cat.tables || !cat.layouts || !cat.blocks || !cat.regions || !cat.symbols)
@@ -151,13 +157,15 @@
         const R = { cat, tables: by(cat.tables, 'symbol'), layouts: by(cat.layouts, 'name'), blocks: by(cat.blocks, 'segment'),
             blockIds: by(cat.blocks, 'id'), regions: by(cat.regions, 'name'), symbols: by(cat.symbols, 'name'), assets: {} };
         for (const a of cat.assets || []) for (const n of [a.source.symbol, ...(a.source.aliases || [])]) if (n) R.assets[n] = a;
+        for (const [now, former] of Object.entries(FORMER.blocks)) if (!R.blocks[now] && R.blocks[former]) R.blocks[now] = R.blocks[former];
         const k = {};
         for (const [type, members] of Object.entries(READS)) {
             const lay = R.layouts[type];
             if (!lay || !lay.members) throw new Error('The catalogue has no layout of ' + type + '.');
             const o = { size: lay.size };
             for (const m of members) {
-                const mm = lay.members.find(x => x.name === m);
+                const former = (FORMER.members[type] || {})[m];
+                const mm = lay.members.find(x => x.name === m) || (former && lay.members.find(x => x.name === former));
                 if (!mm) throw new Error('The catalogue\'s ' + type + ' has no member ' + m + '.');
                 o[m] = mm.offset;
             }
@@ -217,7 +225,7 @@
             const o = hexv(t.build.rom), n = t.count * t.element_size;
             if (o + n > rom.length || sha(o, n) !== t.build.sha1) bad.push('table ' + t.symbol);
         }
-        for (const seg of ['main', 'segment1_gfx', 'gameplay_common', 'interiors_common', 'field_shared', 'sky_palettes', 'rotating_palette', 'brian_model', 'npc_held_objects', 'shannon_actor', 'cutscene_bank']) {
+        for (const seg of ['main', 'segment1_gfx', 'gameplay_common', 'interiors_common', 'field_shared', 'day_palettes', 'rotating_palette', 'brian_model', 'npc_held_objects', 'shannon_actor', 'cutscene_bank']) {
             const b = R.blocks[seg];
             if (!b) { bad.push('block ' + seg + ' (not in the catalogue)'); continue; }
             const o = hexv(b.build.rom), n = hexv(b.build.size);
@@ -297,7 +305,7 @@
         return out;
     }
 
-    // ---------------------------------------------------------------- maps: what LoadMap (src/game/map.c) puts in RAM, and what a room holds
+    // ---------------------------------------------------------------- maps: what LoadMap (src/world/map.c) puts in RAM, and what a room holds
 
     const MAP_NAMES = ['Melrode', 'Dondoran', 'Holy Plains', 'Dondoran Flats', 'Larapool', 'West Carmagh', 'Normoon', 'East Limelin', 'Limelin',
         'Dindom Dries', 'Shamwood', 'Baragoon Moor', 'Isle of Skye', 'Melrode Monastery', 'Dondoran Castle', 'Melrode buildings', 'Dondoran buildings',
@@ -389,9 +397,9 @@
     /**
      * RAM as LoadMap leaves it for this map, plus main and segment 1, which are always there: each block where this build's catalogue
      * puts it (main as the boot copies it, with the bytes after it to main_tail's end; segment 1 in its RAM region, the segment
-     * register set there), and what LoadMap copies into main's buffers: the maps' day palettes (block sky_palettes) into gMapDayPalettes,
+     * register set there), and what LoadMap copies into main's buffers: the maps' day palettes (block day_palettes) into gMapDayPalettes,
      * a faded copy into gMapPalette (here the first palettes: a capture is within rounding of the original), the rotating palette into
-     * gRotatingPalette. The code's own facts, kept here (LoadMap, src/game/map.c): a map with flag bit 1 (an interior) loads
+     * gRotatingPalette. The code's own facts, kept here (LoadMap, src/world/map.c): a map with flag bit 1 (an interior) loads
      * interiors_common; one with any of bits 0-2 its region block (gRegionBlocks' three words: ROM start, end, RAM); maps 3, 5, 7 and 12
      * load field_shared.
      */
@@ -404,7 +412,7 @@
         putBlock('segment1_gfx', 'segment1', seg1);
         mem.seg[1] = phys(seg1);
         putBlock('gameplay_common', 'gameplay common');
-        const sky = block('sky_palettes'), faded = symbol('gMapPalette');
+        const sky = block('day_palettes'), faded = symbol('gMapPalette');
         mem.map(phys(faded.vram), rom.subarray(sky.rom, sky.rom + faded.size), 'faded sky palette');     // a run-time faded copy; a capture is within rounding of the original
         mem.map(phys(symbol('gMapDayPalettes').vram), rom.subarray(sky.rom, sky.end), 'sky palettes');
         putBlock('rotating_palette', 'rotating palette', symbol('gRotatingPalette').vram);
@@ -436,7 +444,7 @@
     }
 
     /**
-     * The sky record a room's light record names (gSkyRecords, SkyRecord.rom), as LoadMap copies it (src/game/map.c): its palettes into
+     * The sky record a room's light record names (gSkyRecords, SkyRecord.rom), as LoadMap copies it (src/world/map.c): its palettes into
      * gSkyPalettes, the day's palette of them into gFadingPalette, its texture after them into gSkyTexture; each as long as its buffer.
      */
     function mapSky(mem, rom, record, time = 13500) {
@@ -523,10 +531,10 @@
         const sub = h.submaps + index * S.size, modelSet = mem.u16(sub + S.modelSet), set = h.modelSets + modelSet * MD.size;
         const room = {
             index, modelSet, light: mem.u16(sub + S.light), geometry: h.geometry, area: mem.u16(sub + S.area), flags: mem.u16(sub + S.flags), headerAddr: sub, setAddr: set,
-            doorsAddr: mem.u32(sub + S.doors), doorCount: mem.s32(sub + S.doorCount), entrancesAddr: mem.u32(sub + S.entrances), entranceCount: mem.u16(sub + S.unk10),
+            doorsAddr: mem.u32(sub + S.doors), doorCount: mem.s32(sub + S.doorCount), entrancesAddr: mem.u32(sub + S.entrances), entranceCount: mem.u16(sub + S.entranceCount),
             transformCount: mem.u16(set + MD.transform_count), modelCount: mem.u16(set + MD.model_count), cols: mem.s16(set + MD.tile_columns), rows: mem.s16(set + MD.tile_rows),
             minX: mem.f32(set + MD.min_x), minZ: mem.f32(set + MD.min_z), tileW: mem.f32(set + MD.tile_w), tileD: mem.f32(set + MD.tile_d),
-            transformsAddr: mem.u32(set + MD.transforms), tileOffsets: mem.u32(set + MD.tile_offsets), wallDefs: mem.u32(set + MD.wall_defs), nonTiled: mem.u32(set + MD.non_tiled), tiled: mem.u16(set + MD.tile_flags) !== 0,
+            transformsAddr: mem.u32(set + MD.transforms), tileOffsets: mem.u32(set + MD.tile_offsets), wallDefs: mem.u32(set + MD.wall_defs), nonTiled: mem.u32(set + MD.non_tiled), tiled: mem.u16(set + MD.tileRange) !== 0,
             transforms: [], doors: [], entrances: [],
         };
         for (let i = 0; i < room.transformCount; i++) {
@@ -647,7 +655,7 @@
         scrolling: { geom: 0x32205, omH: 0x182C00, omL: 0xC81049D8, combine: [0x121A04, 0xFFFFFFF8], prim: [255, 255, 255, 255], env: [0, 0, 0, 255], tex: { on: 1, tile: 0, ss: 0x8000, st: 0x8000 } },
     };
     // DrawMapBillboards' scrolling props, by kind - 0x40: the texture (RGBA16, 32 wide) and its height. A code fact, the code's own: its
-    // function statics sTextures and sHeights (src/game/map.c), which the catalogue cannot name (a function's statics have no symbol in
+    // function statics sTextures and sHeights (src/world/map.c), which the catalogue cannot name (a function's statics have no symbol in
     // the build). The textures are found by their names, where this build's catalogue puts them.
     const SCROLL_TEXTURE_NAMES = ['gGameplayCommonTex_093B0', 'gGameplayCommonTex_0A3B0', 'gMap32Tex_18', 'gMap17Tex_06', 'gMap27Tex_17'];
     const SCROLL_HEIGHTS = [0x40, 0x40, 0x20, 0x40, 0x20];
@@ -759,7 +767,7 @@
         return out;
     }
 
-    // ---------------------------------------------------------------- SampleSpline, HermiteBasis (src/game/spline.c)
+    // ---------------------------------------------------------------- SampleSpline, HermiteBasis (src/system/spline.c)
 
     /** key: x, y, z, then the channels at +0xC, +0x10, +0x14 (angles in degrees), then three scales. */
     function sampleSpline(part, frame, key) {
@@ -793,7 +801,7 @@
         return key;
     }
 
-    // ---------------------------------------------------------------- matrices (src/game/math.c, src/game/model.c); mf[r][c] = m[r * 4 + c]
+    // ---------------------------------------------------------------- matrices (src/system/math.c, src/actors/model.c); mf[r][c] = m[r * 4 + c]
 
     /** BuildSRTMatrix takes degrees, BuildActorMatrix (the same layout, one scale) radians. */
     function srt(rx, ry, rz, x, y, z, sx, sy, sz) {
@@ -862,7 +870,7 @@
     }
 
     /**
-     * One game tick of AdvanceAnimation (src/game/model.c): the frame moves by the rate and wraps at the entry's length, the total
+     * One game tick of AdvanceAnimation (src/actors/model.c): the frame moves by the rate and wraps at the entry's length, the total
      * moves by 1 whatever the rate. The total is what per-frame display lists read (Brian's blink).
      * loop false is the viewer's: at the end it goes back to frame 0, total 0, and sets state.ended.
      */
@@ -1117,7 +1125,7 @@
                         }
                         v.r = Math.min(255, r); v.g = Math.min(255, g); v.b = Math.min(255, b);
                     } else { v.r = v.g = v.b = 255; }
-                    if (this.geom & G_TEXTURE_GEN) {    // the normal against the camera's axes; gSPTexture(size << 6) = size texels (src/game/effects.c)
+                    if (this.geom & G_TEXTURE_GEN) {    // the normal against the camera's axes; gSPTexture(size << 6) = size texels (src/graphics/effects.c)
                         this.stats.texgen++;
                         const X = this.lookX, Y = this.lookY;
                         v.s = ((wx * X[0] + wy * X[1] + wz * X[2]) * 0.5 + 0.5) * 1024 * ss;

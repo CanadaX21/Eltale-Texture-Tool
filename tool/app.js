@@ -19,7 +19,7 @@
         },
     };
 
-    // Brian's animations, from the SetAnimation calls in src/game/player.c; 4, 5, 6, 19, 20, 21 have no call there and stay numbers.
+    // Brian's animations, from the SetAnimation calls in src/actors/player.c; 4, 5, 6, 19, 20, 21 have no call there and stay numbers.
     const BRIAN_ANIM_NOTES = {
         0: 'field idle', 1: 'walk', 2: 'run', 3: 'cast', 7: 'hit', 8: 'damaged', 9: 'knocked down', 10: 'staff swing', 11: 'staff swing 2',
         12: 'sign: start', 13: 'sign: hold', 14: 'message closed', 15: 'stop', 16: 'battle won', 17: 'battle idle', 18: 'battle start',
@@ -35,7 +35,7 @@
     const BRIAN_SCALE = 0.07;     // Brian's actor scale (read from RAM)
     // From the open ROM's catalogue: where a monster set's file loads (the monster_file region) and a monster's base record's size.
     const monBase = () => C.region('monster_file').start, statsSize = () => C.layouts().MonsterBaseData.size;
-    // src/game/enemy.c: walk and hurt play at 10 in a normal battle, 1 in a boss battle (gBattleState 0x100). Attacks are 1.
+    // src/actors/npc_enemy.c: walk and hurt play at 10 in a normal battle, 1 in a boss battle (gBattleState 0x100). Attacks are 1.
     const MONSTER_FAST_RATE = 10;
     // Labels only, by model ID. The ROM's own names are Japanese.
     const MONSTER_NAMES = [
@@ -257,7 +257,7 @@
         } else if (mem !== mainMem) { mem = mainMem; rsp = mainRsp; }
         rsp.useLighting = $('tLight').classList.contains('on');
         if (m.kind === 'npc') {
-            // src/game/enemy.c: 0 idle, 1 walk, and the record's talk animation. Nothing is marked "not played": event overlays are outside the decomp's C.
+            // src/actors/npc_enemy.c: 0 idle, 1 walk, and the record's talk animation. Nothing is marked "not played": event overlays are outside the decomp's C.
             animList = C.listAnims(mem, m.md, m.base, m.size).map((e, i) => ({
                 id: i, entryAddr: e.addr, count: e.count, frames: e.frames, rate: 1, rateNote: '',
                 note: [i === 0 ? 'idle' : i === 1 ? 'walk' : '', i && m.talkAnims.has(i) ? 'talk' : ''].filter(Boolean).join(', '),
@@ -277,10 +277,10 @@
             const MB = C.layouts().MonsterBaseData, AI = C.layouts().EnemyAIOption;
             const rec = m.rec, hurt = mem.u16(rec + MB.hitAnim);
             m.scale = mem.f32(rec + MB.modelScale);
-            // src/game/enemy.c: 0 and 1 are set directly (idle, walk), hurt comes from the base record (hitAnim), and the rest from the
-            // monster's AI options (aiScriptNumber of EnemyAIOption at aiOptions: anim, next_anim, recover_anim).
+            // src/actors/npc_enemy.c: 0 and 1 are set directly (idle, walk), hurt comes from the base record (hitAnim), and the rest from the
+            // monster's AI options (aiOptionCount of EnemyAIOption at aiOptions: anim, next_anim, recover_anim).
             const roles = new Map([[0, 'idle'], [1, 'walk'], [hurt, 'hurt']]);
-            for (let i = 0, n = mem.u16(rec + MB.aiScriptNumber), t = mem.u32(rec + MB.aiOptions); i < n; i++) {
+            for (let i = 0, n = mem.u16(rec + MB.aiOptionCount), t = mem.u32(rec + MB.aiOptions); i < n; i++) {
                 [[AI.anim, 'attack'], [AI.next_anim, 'attack: hold'], [AI.recover_anim, 'attack: recover']].forEach(([o, role]) => {
                     const v = mem.s16(t + i * AI.size + o);
                     if (v >= 0 && !roles.has(v)) roles.set(v, role);

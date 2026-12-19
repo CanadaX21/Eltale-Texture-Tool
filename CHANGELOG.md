@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.4.1: a ROM built from today's decompilation opens again
+
+The decompilation gave some of its records, tables and blocks better names. 2.4.0 looked for the old ones, so a ROM you
+built from its 1.0 release or later opened without its models and maps, and with one texture missing.
+
+**Fixed**
+- The models and maps of such a ROM open. The tool reads the present names, and still takes the earlier ones from the
+  catalogue of an older build.
+- The message window's edge, two of the sky's day palettes and the rotating palette come from images that the
+  decompilation now holds. The catalogue of an older build does not have them, so an export from such a build is without
+  these four.
+
+**Changed**
+- The bundled catalogue is the one of the decompilation's twenty-seventh snapshot: 3,491 images and palettes.
+- Evidence and notes name the decompilation's source files where they are now: `src/world/map.c`, for example, which was
+  `src/game/map.c`.
+
+For the original ROM nothing changes in what you export: the same files, with the same pixels.
+
 ## 2.4.0: alpha as the game's lists draw it, and every byte a view reads checked
 
 Exports now show each texture's transparency the way the game draws it, and the bytes a view reads that no image
