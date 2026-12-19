@@ -1,6 +1,6 @@
 # Technical notes
 
-How the tool reads the game, and what it doesn't do yet. The [README](../README.md) is the place to start. Function names in brackets come from my own AI-assisted notes on the Eltale Monsters decompilation, so they may not match other copies of it. Source files are named as in [my published decompilation](https://github.com/CanadaX21/Eltale); [its README](https://github.com/CanadaX21/Eltale#source-file-names) maps each to its ROM-offset name, which other Quest 64 and Eltale decomps use.
+How the tool reads the game, and what it doesn't do yet. The [README](../README.md) is the place to start. Function names in brackets come from my own AI-assisted notes on the Eltale Monsters decompilation, so they may not match other copies of it. Source files are named as in [my published decompilation](https://github.com/CanadaX21/Eltale); [its guide to the source](https://github.com/CanadaX21/Eltale/blob/main/src/README.md) says what is where.
 
 ## How it was checked
 
