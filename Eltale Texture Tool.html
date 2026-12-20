@@ -29,6 +29,18 @@ header b { font-size:14px; }
 .objlist div.sel { background:var(--accent-bg); }
 .objlist em { color:var(--dim); font-style:normal; }
 .hint { color:var(--dim); font-size:12px; margin:0 0 6px; }
+.hint.reach { color:#ffb454; }
+#romWarn { background:none; border:1px solid #ffb454; color:#ffb454; padding:1px 7px; font-size:12px; }
+.tintrow p { flex-basis:100%; margin:0 0 4px; }
+#ask { position:fixed; inset:0; z-index:30; background:#000a; display:grid; place-items:center; }
+#ask[hidden] { display:none; }
+#ask > div { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:16px 20px; width:min(560px,92vw); max-height:84vh; overflow:auto; }
+#ask h2 { margin:0 0 8px; font-size:16px; overflow-wrap:anywhere; }
+#ask ul { margin:0 0 14px; padding-left:18px; }
+#ask li { margin:4px 0; overflow-wrap:anywhere; }
+.everyone { flex-basis:100%; font-size:12px; color:var(--dim); margin:0 0 8px; }
+.everyone summary { cursor:pointer; }
+.everyone p { margin:4px 0 0; color:var(--text); }
 .texgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(58px,1fr)); gap:4px; }
 .texgrid canvas, #texPreview canvas { background:conic-gradient(#3a3f47 25%,#2a2e35 0 50%,#3a3f47 0 75%,#2a2e35 0) 0 0/10px 10px; image-rendering:pixelated; cursor:pointer; }
 .texgrid canvas { width:100%; height:58px; object-fit:contain; border:1px solid var(--line); }
@@ -119,7 +131,7 @@ body.textures-only #leftTabs [data-side=models], body.textures-only #leftTabs [d
 #help p, #help li { color:var(--text); margin:4px 0; }
 #help ol { margin:4px 0; padding-left:20px; }
 #help button { margin-top:12px; }
-.tintrow { display:flex; align-items:center; gap:6px; margin:4px 0; font-size:12px; color:var(--dim); }
+.tintrow { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:4px 0; font-size:12px; color:var(--dim); }
 .tintrow input { width:30px; height:24px; padding:1px; background:#262b33; border:1px solid var(--line); border-radius:4px; }
 .tintrow button { padding:1px 6px; margin-left:auto; }
 .tintrow.changed span { color:#ffb454; }
@@ -135,11 +147,12 @@ body.bare #view { position:fixed; inset:0; }
 </head>
 <body>
 <header>
-  <b>Eltale Texture Tool</b> <span id="version">2.4.1</span>
+  <b>Eltale Texture Tool</b> <span id="version">2.5.0</span>
   <label class="file primary">Open ROM<input id="romInput" type="file" accept=".z64,.v64,.n64" hidden></label>
-  <label class="file" title="For a ROM a decomp build wrote: load the catalogue the same build wrote (build/eltail.jp.catalogue.json), then open that ROM. The page then has its textures only.">Catalogue<input id="catInput" type="file" accept=".json,.js" hidden></label>
+  <label class="file" title="For a ROM a decomp build wrote: load the catalogue the same build wrote (build/eltail.jp.catalogue.json), then open that ROM. Its models, maps and textures are then read where that build put them.">Catalogue<input id="catInput" type="file" accept=".json,.js" hidden></label>
   <span id="catName"></span>
   <span id="romName"></span>
+  <button id="romWarn" hidden title="What this build's catalogue says about it"></button>
   <button id="forget" hidden title="Remove the copy of your ROM this browser keeps so it can reopen it">Forget saved ROM</button>
   <button id="buildTop" class="primary" disabled title="A new ROM with your replaced textures and colours">Build ROM</button>
   <button id="helpBtn" title="How this works" aria-label="Help">?</button>
@@ -149,7 +162,7 @@ body.bare #view { position:fixed; inset:0; }
   <div class="section">
     <div id="sourceRow"><h3><label for="source">Source</label></h3>
     <select id="source"><option value="brian">Brian</option><option value="monster">Monsters</option><option value="boss">Bosses</option><option value="npc">NPCs</option></select></div>
-    <input id="modelFilter" type="search" placeholder="Filter by name or place" aria-label="Filter by name or place">
+    <input id="modelFilter" type="search" placeholder="Search everything by name or place" aria-label="Search by name or place">
   </div>
   <div id="models"></div>
   <div class="section" style="border-bottom:0;border-top:1px solid var(--line);padding-bottom:4px"><h3><span id="listTitle">Animations</span> <span id="animCount"></span></h3>
@@ -234,6 +247,7 @@ body.bare #view { position:fixed; inset:0; }
     <h3 style="margin-top:12px">New ROM</h3>
     <input id="romStem" type="text" value="my_mod" aria-label="New ROM's name">
     <div class="btnrow"><button id="buildRom" class="primary" disabled>Build ROM</button><button id="saveReport" disabled>Save report</button></div>
+    <div class="btnrow"><button id="saveSource" disabled title="The same edits as a zip for a clone of the decompilation: each picture whole, in the source's own form, and each colour by the list it stands in">Save for the source</button></div>
     <pre id="report"></pre>
   </div>
   <input id="replaceInput" type="file" accept=".png" hidden>
@@ -244,6 +258,12 @@ body.bare #view { position:fixed; inset:0; }
 <script src="tool/model_core.js"></script>
 <script src="tool/export.js"></script>
 <script src="tool/renderer.js"></script>
+<div id="ask" hidden><div role="alertdialog" aria-modal="true" aria-labelledby="askTitle" aria-describedby="askLines">
+  <h2 id="askTitle"></h2>
+  <ul id="askLines"></ul>
+  <div id="askNames"></div>
+  <div class="btnrow"><button id="askNo">Cancel</button><button id="askGo" class="primary"></button></div>
+</div></div>
 <div id="help" hidden><div role="dialog" aria-label="How this works">
   <h2>How this works</h2>
   <p>Everything happens in this page, on your computer. Your ROM is never changed and never leaves it.</p>
@@ -258,13 +278,18 @@ body.bare #view { position:fixed; inset:0; }
   </ol>
   <h3>Change a colour</h3>
   <p>Some textures are grey, and the game colours them. Click one on its model: the Textures tab shows its colours, and you can pick new ones.</p>
+  <h3>What a change reaches</h3>
+  <p>Many pictures and colours are shared. The Textures tab says by whom, and the page asks first when a change would show on more than the one picture or person.</p>
   <h3>Your work</h3>
-  <p>The <b>Edits</b> tab lists everything you've changed. Choose a working folder there to keep your work as files on your computer; otherwise it stays in this browser. The <b>Textures</b> tab on the left has every texture, including the font and menus.</p>
+  <p>The <b>Edits</b> tab lists everything you've changed. Choose a working folder there to keep your work as files on your computer; otherwise it stays in this browser. The <b>Textures</b> tab on the left has every texture, including the font and menus. <b>Save for the source</b> is for people who build the game from its decompilation.</p>
   <button id="helpClose" class="primary">Close</button>
 </div></div>
 <script src="tool/catalogue_jp.js"></script>
 <script src="tool/texture_defs.js"></script>
+<script src="tool/index.js"></script>
+<script src="tool/colours.js"></script>
 <script src="tool/textures.js"></script>
+<script src="tool/source_edits.js"></script>
 <script src="tool/workspace.js"></script>
 <script src="tool/app.js"></script>
 </body>

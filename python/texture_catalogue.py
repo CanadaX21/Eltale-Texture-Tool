@@ -3,10 +3,11 @@
 The catalogue (catalogue_jp.js, or the catalogue a decomp build writes: build/eltail.jp.catalogue.json) says what each image and palette is:
 its identity, its bytes in the original ROM and where the build that wrote the catalogue put them, its format and size, and the palettes
 and windows the game's own references draw it with. The tool's definitions (texture_defs.js) say what the tool exports and how it shows it:
-file names, folders, names, and its own readings where the catalogue has none, each with its evidence: a window inside a stored image, a
+file names, the names of some pictures, and its own readings where the catalogue has none, each with its evidence: a window inside a stored image, a
 palette or format a record draws it with (a "supplement", a texture no catalogued asset holds, is still read, but
 the packager refuses one). load() checks the catalogue, checks the
-ROM against it, and joins the two into one record per exported file; the exporter and the importer read only those records.
+ROM against it, and joins the two into one record per exported file; the exporter and the importer read only those records. Folders and who a texture
+belongs to come from the catalogue's index of the game (game_index.py).
 
 What is shown, and what is stored:
 - An RGBA16 texture whose stored alpha the game ignores is shown opaque, as it is drawn ("opaque"); the importer keeps its stored alpha bits.
@@ -14,6 +15,8 @@ What is shown, and what is stored:
 - A colour-indexed texture is written as a palette PNG: its indices are the texels, its palette the game's colours.
 """
 import collections, csv, hashlib, io, json, os, re
+
+import game_index as GI
 
 JP_SHA1 = '4161b5c100ec82b0241b20ca8f81366e23564ccb'
 SCHEMAS = (2, 3)
@@ -24,6 +27,9 @@ MANIFEST_HEAD = ['id', 'file', 'folder', 'name', 'name_source', 'rom', 'ram', 'f
                  'palette_source', 'md5', 'used_by', 'also_loaded_as', 'render_mode', 'source', 'note',
                  'asset', 'definition', 'palette_asset', 'stored_alpha', 'shown']
 hx = lambda v: int(v, 16) if isinstance(v, str) else v
+# the one thing a build may report that is the original game's own way (decomp: tools/asset_catalogue.py, past_reads)
+PAST_READ = re.compile(r"(asset-[0-9]{5}): (\S+) \(command [0-9]+\) reads 0x([0-9A-F]+) bytes past its end, and they are no longer the original ROM's: "
+                       r"what follows it changed or moved, so that load draws something else")
 
 
 class CatalogueError(Exception):
@@ -84,8 +90,61 @@ def find_data(name):
 
 
 # ---------------------------------------------------------------- the catalogue and the ROM
-def check_catalogue(cat):
-    """the catalogue's own checks: what it is, its schema, the ROM it was made from, its build's verdict"""
+def past_reads(problems, shipped):
+    """(the problems that are loads of the original game reading past a picture into bytes this build changed, all others). The original's few such loads
+    are in the shipped catalogue (`past_reads`): the same picture, list and number of bytes, or it is not one of them"""
+    known = {(p['asset'], p['symbol'], p['bytes']) for p in (shipped or {}).get('past_reads', [])}
+    ours, others = [], []
+    for text in problems:
+        m = PAST_READ.fullmatch(text) if isinstance(text, str) else None
+        if m and (m[1], m[2], int(m[3], 16)) in known:
+            ours.append(dict(asset=m[1], symbol=m[2], bytes=int(m[3], 16)))
+        else:
+            others.append(text)
+    return ours, others
+
+
+def past_read_text(p, index):
+    """one of them, in words"""
+    over = index.files.get(p['asset'])
+    who = [e for f in index.files.values() for r in f.get('read_past_by') or [] if r['symbol'] == p['symbol'] for e in index.owners(r['file'])]
+    return 'The game\'s list %s reads %d bytes past %s, and this build changed what lies there: the change shows in what that list draws%s.' % (
+        p['symbol'], p['bytes'], over['path'][len('assets/'):] if over else p['asset'], ' (%s)' % GI.listed([index.label(e) for e in who]) if who else '')
+
+
+def check_index(cat):
+    """the catalogue's index, as far as the tool reads it (the page checks the same, with the same words). One written before the index has none"""
+    if 'files' not in cat and 'entities' not in cat:
+        return
+    is_int = lambda v: type(v) is int
+    is_str = lambda v: isinstance(v, str)
+    listed = lambda v, ok: v is None or isinstance(v, list) and all(ok(x) for x in v)
+    where = lambda v: v is None or isinstance(v, dict) and all(is_str(v.get(k)) and re.fullmatch(r'0x[0-9A-Fa-f]+', v[k]) for k in ('rom', 'size'))
+    path = lambda v: is_str(v) and re.fullmatch(r'assets/[^\\:]+', v) and not any(p in ('', '.', '..') for p in v.split('/'))
+
+    def bad(what):
+        raise CatalogueError('This catalogue is damaged: its index of the game%s.' % what)
+
+    if not all(isinstance(cat.get(k), list) and cat[k] for k in ('files', 'entities')):
+        bad(' is empty')
+    for i, f in enumerate(cat['files'], 1):
+        if not (isinstance(f, dict) and is_str(f.get('id')) and path(f.get('path')) and is_str(f.get('kind')) and all(listed(f.get(k), is_str) for k in ('belongs_to', 'used_by', 'drawn_also'))
+                and all(listed(f.get(k), lambda c: isinstance(c, dict) and is_str(c.get('symbol'))) for k in ('code', 'loaded_by'))
+                and listed(f.get('read_past_by'), lambda r: isinstance(r, dict) and all(is_str(r.get(k)) for k in ('symbol', 'file', 'past_the_end_of')) and is_int(r.get('bytes')))
+                and where(f.get('original')) and where(f.get('build'))):
+            bad(', file %d' % i)
+    for i, e in enumerate(cat['entities'], 1):
+        if not (isinstance(e, dict) and is_str(e.get('kind')) and (is_str(e.get('id')) or is_str(e.get('told_by'))) and all(e.get(k) is None or isinstance(e[k], dict) for k in ('name', 'game'))
+                and (e.get('folder') is None or path(e['folder']))
+                and (e['kind'] not in ('monster', 'boss', 'item', 'map') or isinstance(e.get('game'), dict) and is_int(e['game'].get('number')) and (e['kind'] != 'monster' or is_int(e['game'].get('set'))))
+                and listed(e.get('models'), lambda m: isinstance(m, dict) and isinstance(m.get('animations'), list) and all(isinstance(a, dict) and is_int(a.get('number')) for a in m['animations']))
+                and all(listed(e.get(k), lambda p: isinstance(p, dict) and is_str(p.get('room'))) for k in ('placed', 'met_in')) and listed(e.get('places'), lambda p: isinstance(p, dict))):
+            bad(', thing %d' % i)
+
+
+def check_catalogue(cat, shipped=None):
+    """the catalogue's own checks: what it is, its schema, the ROM it was made from, its build's verdict. Returns the original game's own reads past a
+    picture that the build reports, because it changed what lies there: they are no fault. Anything else it reports is, and the catalogue is not used"""
     if not isinstance(cat, dict) or 'schema' not in cat or 'assets' not in cat:
         raise CatalogueError('This is not an asset catalogue: it has no schema or assets.')
     if cat['schema'] not in SCHEMAS:
@@ -93,8 +152,11 @@ def check_catalogue(cat):
                              % (cat['schema'], ', '.join(map(str, SCHEMAS))))
     if cat.get('original_rom_sha1') != JP_SHA1:
         raise CatalogueError('This catalogue is of another ROM (its original ROM has SHA-1 %s): this tool is for Eltale Monsters (Japan).' % cat.get('original_rom_sha1'))
-    if cat.get('problems'):
-        raise CatalogueError('The build that wrote this catalogue reported %d problem(s), so it is not used.' % len(cat['problems']))
+    if cat.get('problems') is not None and not isinstance(cat['problems'], list):
+        raise CatalogueError('This catalogue is damaged: its list of problems.')
+    known, others = past_reads(cat['problems'], shipped) if cat.get('problems') else ([], [])
+    if others:
+        raise CatalogueError('The build that wrote this catalogue reported %d problem(s), so it is not used. The first: %s' % (len(others), others[0]))
     # its structure, as far as the tool reads it (the page checks the same, with the same words)
     if not isinstance(cat['assets'], list) or not isinstance(cat.get('references'), list):
         raise CatalogueError('This catalogue is damaged: it has no list of assets or of references.')
@@ -117,6 +179,8 @@ def check_catalogue(cat):
                                                                for u in un)):
             who = r['asset'] if r.get('asset') is not None else '%s[%s]' % ((r.get('in') or {}).get('symbol'), r.get('entry'))
             raise CatalogueError('This catalogue is damaged: the window bytes of a reference of %s.' % who)
+    check_index(cat)
+    return known
 
 
 def fingerprint(cat):
@@ -200,7 +264,18 @@ def view_of(cat, view):
     return None
 
 
-def join(cat, defs, rom, shipped=None):
+def folder_and_users(row, cat, index, view=None):
+    """where the source has the row's picture, and whom it belongs to. A view starts in no picture: the first one it reaches stands for it, or the one before it"""
+    d = row['definition']
+    ident = d.get('asset')
+    if view is not None:
+        start = hx(view['start']['rom'])
+        before = [a for lo, _, a in index.assets if lo <= start]
+        ident = (view.get('reaches') or [before[-1]['id'] if before else None])[0]
+    return (index.folder(ident), index.used_by(ident)) if ident else ('', '')
+
+
+def join(cat, defs, rom, shipped=None, index=None):
     """(records, unavailable, retired): one record per file the tool exports, in the definitions' order; the definitions this catalogue and
     ROM can't serve, with the reason; the retired file names' old definitions where the ROM still holds their bytes"""
     A = {a['id']: a for a in cat['assets']}
@@ -210,6 +285,7 @@ def join(cat, defs, rom, shipped=None):
             refs[r['asset']].append(r)
     ship = {a['id']: a for a in shipped['assets']} if shipped else {}
     original = hashlib.sha1(rom).hexdigest() == JP_SHA1
+    index = index or GI.Index(cat, shipped, defs.get('written_names', ()))
     records, unavailable = [], []
 
     def palette_of(row, t, a):
@@ -239,9 +315,11 @@ def join(cat, defs, rom, shipped=None):
 
     for row in defs['rows'] + defs.get('new_rows', []):
         t = dict(PRESENTATION)
-        t.update({k: v for k, v in row.items() if k in PRESENTATION or k in ('file', 'folder')})
+        t.update({k: v for k, v in row.items() if k in PRESENTATION or k == 'file'})
         t.update(pal=None, pal_key=None, pal_n=0, palette_asset='', palette_given='', overlaps=[], retired=None, new=bool(row.get('new')), view='')
         d = row['definition']
+        seen = view_of(cat, d['view']) or (view_of(shipped, d['view']) if shipped else None) if 'view' in d else None
+        t['folder'], t['users'] = folder_and_users(row, cat, index, seen if seen and seen['start'].get('rom') else None)
         try:
             if 'supplement' in d:
                 s = d['supplement']
@@ -325,7 +403,7 @@ def join(cat, defs, rom, shipped=None):
                 raise Unavailable('its image is not colour-indexed in this build, so this palette variant has nothing to show')
             t['file'] = rename(t['file'], t['w'], t['h'], t['fmt'], t['siz'])
         except Unavailable as e:
-            unavailable.append((row['folder'] + '/' + row['file'], str(e)))
+            unavailable.append((t['folder'] + '/' + row['file'], str(e)))
             continue
         records.append(t)
 
@@ -348,7 +426,7 @@ def load(rom, catalogue=None):
     shipped = read_data(find_data('catalogue_jp.js'))
     defs = read_data(find_data('texture_defs.js'))
     cat = read_data(catalogue) if isinstance(catalogue, str) else (catalogue or shipped)
-    check_catalogue(cat)
+    known = check_catalogue(cat, shipped)
     if catalogue is None and hashlib.sha1(rom).hexdigest() != JP_SHA1:
         raise CatalogueError('This is not the original Japanese ROM (its SHA-1 is %s). For a ROM a decomp build wrote, give the catalogue that build wrote '
                              '(build/eltail.jp.catalogue.json) with --catalogue. A ROM this tool built, or a patched ROM, is not a starting point.'
@@ -356,7 +434,9 @@ def load(rom, catalogue=None):
     build = check_rom(cat, rom)
     build['fingerprint'] = fingerprint(cat)
     build['schema'] = cat['schema']
-    records, unavailable, retired = join(cat, defs, rom, shipped)
+    build['index'] = GI.Index(cat, shipped, defs.get('written_names', ()))
+    build['warnings'] = [past_read_text(p, build['index']) for p in known]
+    records, unavailable, retired = join(cat, defs, rom, shipped, build['index'])
     tool_bad = [u for u in unavailable if 'not found unchanged at its original offset' in u[1]]
     # only with the catalogue the tool ships: a decomp build's own catalogue may describe a build that changed bytes no asset holds, and then
     # those textures are left out as that build's (docs/TECHNICAL.md)

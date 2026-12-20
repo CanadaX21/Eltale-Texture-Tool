@@ -234,35 +234,34 @@
         return bad;
     }
 
-    // ---------------------------------------------------------------- where a monster is met
+    // ---------------------------------------------------------------- names
 
-    // The maps with battles. Labels only: the ROM's own names are Japanese.
-    const BATTLE_PLACES = {
-        2: 'Holy Plains', 3: 'Dondoran Flats', 5: 'West Carmagh', 7: 'East Limelin', 9: 'Dindom Dries', 11: 'Baragoon Moor', 12: 'Isle of Skye',
-        26: 'Blue Cave', 27: 'Cull Hazard', 28: 'Baragoon Tunnel', 29: 'Boil Hole', 30: 'Brannoch Castle', 31: 'Connor Forest', 32: 'Glencoe Forest',
-        33: 'Windward Forest', 34: "Mammon's World", 35: "Nepty's lair",
-    };
+    // Every name is the decompilation's: its index of the game (index.js), which the page opens with the ROM (setNames). Without one, numbers stand in.
+    let NAMES = null;
+    /** index: an EltaleIndex.Index, or null. */
+    function setNames(index) { NAMES = index; }
+    const mapName = m => (NAMES && NAMES.named('map', m)) || 'Map ' + m;
+    const itemName = i => (NAMES && NAMES.named('item', i)) || 'item ' + i;
+    const bossName = n => (NAMES && NAMES.named('boss', n)) || 'Boss ' + n;
+    const monsterName = (set, id) => (NAMES && NAMES.named('monster', set + '/' + id)) || 'Monster ' + set + '/' + id;
+    const personAt = (map, i) => (NAMES && NAMES.person(map, i)) || null;
+    const personName = (map, i) => { const e = personAt(map, i); return e ? EltaleIndex.label(e) : 'Person ' + map + '/' + i; };
 
-    // Bosses, by boss number (the game's own numbering, which is also the walkthrough's order). The labels are the tool's; the
-    // rest is the catalogue's: their tables live in the resident bank (block cutscene_bank) as gBossFiles (bossFile: ROM start,
-    // end), gBossPlacements (BossPlacement), gBossBaseData (MonsterBaseData) and gBossAnimTables, and a boss's file loads into
-    // the boss_file region (LoadMapBoss).
-    const BOSS_LABELS = {
-        names: ['Solvaring', 'Zelse', 'Nepty', 'Sylph', 'Fargo', 'Guilty', 'Beigis', 'Mammon'],
-        places: ['Connor Fortress', 'Windward Forest', "Nepty's lair", 'Baragoon Tunnel', 'Boil Hole', 'Brannoch Castle', 'Brannoch Castle', "Mammon's World"],
-    };
+    // Bosses, by boss number (the game's own numbering): their tables live in the resident bank (block cutscene_bank) as gBossFiles (bossFile: ROM start,
+    // end), gBossPlacements (BossPlacement), gBossBaseData (MonsterBaseData) and gBossAnimTables, and a boss's file loads into the boss_file region (LoadMapBoss).
     function bosses() {
         const bank = block('cutscene_bank'), files = table('gBossFiles');
-        return Object.assign({}, BOSS_LABELS, {
+        return {
+            names: Array.from({ length: files.count }, (_, n) => bossName(n)),
             bankRam: bank.vram & 0x1FFFFFFF, bankRom: bank.rom, bankEnd: bank.end, fileRam: region('boss_file').start & 0x1FFFFFFF,
             files: files.vram, count: files.count, placements: table('gBossPlacements').vram, base: table('gBossBaseData').vram,
             tables: table('gBossAnimTables').vram,
-        });
+        };
     }
 
     /**
      * The battle maps by game area, in walkthrough order. Which maps go together is the game's: its Map page region table
-     * (0x80060F30) puts each of these groups under one region image. The order is the guide's (a Quest 64 guide, section 3).
+     * (0x80060F30) puts each of these groups under one region image. The order is the guide's (a Quest 64 guide, section 3): the index has no order.
      * Inside a group, maps are in the guide's order too.
      */
     const WALKTHROUGH = [[2, 31], [3, 32], [5, 27, 33, 26], [12], [7, 28], [9, 29], [11, 30], [34]];
@@ -307,32 +306,24 @@
 
     // ---------------------------------------------------------------- maps: what LoadMap (src/world/map.c) puts in RAM, and what a room holds
 
-    const MAP_NAMES = ['Melrode', 'Dondoran', 'Holy Plains', 'Dondoran Flats', 'Larapool', 'West Carmagh', 'Normoon', 'East Limelin', 'Limelin',
-        'Dindom Dries', 'Shamwood', 'Baragoon Moor', 'Isle of Skye', 'Melrode Monastery', 'Dondoran Castle', 'Melrode buildings', 'Dondoran buildings',
-        'Larapool inn', 'West Carmagh buildings', 'Rooms off Normoon', 'Normoon buildings', 'Limelin Castle', 'Limelin buildings', 'Highland buildings',
-        'Shamwood (Lavaar)', 'Ship and cabin rooms', 'Blue Cave', 'Cull Hazard', 'Baragoon Tunnel', 'Boil Hole', 'Brannoch Castle', 'Connor Forest',
-        'Glencoe Forest', 'Windward Forest', "Mammon's World", "Nepty's lair"];       // labels only
-
     /**
-     * Every map in story order, by the outdoor area it belongs to. A map goes where the story first reaches it, so the ship and cabin
+     * Every map in story order, by the outdoor area it belongs to: an order to show them in, which the index does not give. `area` is the map that heads each group. A map goes where the story first reaches it, so the ship and cabin
      * rooms come before West Carmagh: the ferry from Dondoran Flats is how you get there. A test checks this against the ROM:
      * each map has a door from one earlier in the list, and the game's boss numbers rise along it.
      */
     const MAP_STORY = [
-        { area: 'Holy Plains', maps: [13, 0, 15, 2, 1, 14, 16, 31] },
-        { area: 'Dondoran Flats', maps: [3, 32, 25] },
-        { area: 'West Carmagh', maps: [5, 4, 17, 18, 27, 6, 19, 20, 33, 26] },
-        { area: 'Isle of Skye', maps: [12, 35] },
-        { area: 'East Limelin', maps: [7, 8, 21, 22, 28] },
-        { area: 'Dindom Dries', maps: [9, 10, 24, 23, 29] },
-        { area: 'Baragoon Moor', maps: [11, 30] },
-        { area: "Mammon's World", maps: [34] },
+        { area: 2, maps: [13, 0, 15, 2, 1, 14, 16, 31] },
+        { area: 3, maps: [3, 32, 25] },
+        { area: 5, maps: [5, 4, 17, 18, 27, 6, 19, 20, 33, 26] },
+        { area: 12, maps: [12, 35] },
+        { area: 7, maps: [7, 8, 21, 22, 28] },
+        { area: 9, maps: [9, 10, 24, 23, 29] },
+        { area: 11, maps: [11, 30] },
+        { area: 34, maps: [34] },
     ];
 
     // NPCs. A map's header (sMapData.npcList) points at its list (sMapList: count, then NpcRecord records: submap, kind, the model as an
-    // AnimEntry array, talk animation, scale ...), all read through the catalogue's layouts. The ROM's names are Japanese; these are
-    // labels, by "map/record".
-    const NPC_NAMES = {"0/0":"Edgar","0/1":"Kain","0/2":"Sandra","0/3":"Amanda","0/4":"Frank","0/5":"Billy","0/6":"Todd","0/7":"Pete","0/8":"Ralph","0/9":"Sheep","0/10":"Sheep","0/11":"Horse","1/0":"Rufus","1/1":"Katherin","1/2":"Elena","3/0":"Morague","4/0":"Leonitis","4/1":"Russel","4/2":"Ellis","5/0":"Morague","6/0":"Rick","6/1":"Kevin","6/2":"Oscar","7/0":"Morague","8/0":"Nick","8/1":"Jade","8/2":"Sheldon","8/3":"Elgin","8/4":"Roy","11/0":"Shannon","12/0":"Kiliac","13/0":"Auden","13/1":"Gylmyne","13/2":"Marmaduke","13/3":"Pat","13/4":"Cerius","13/5":"Grand Abbott","13/6":"Gelis","13/7":"Fergus","14/0":"Cristole","14/1":"Scottfort","14/2":"Grant","14/3":"Gibson","14/4":"Hew","14/5":"Pasart","14/6":"Felzen","14/7":"Kate","14/8":"Flora","15/0":"Shannon","15/1":"Tim","15/2":"Katie","15/3":"Elspet","15/4":"Agnes","15/5":"Ingram","15/6":"Holly","15/7":"Epona","16/0":"Shannon","16/1":"Shannon","16/2":"Marion","16/3":"Curtis","16/4":"Davy","16/5":"Rocks","16/6":"Clay","16/7":"Annabell","16/8":"Mable","16/9":"Claire","16/10":"Walter","16/11":"Thom","16/12":"Gilbert","16/13":"Steve","16/14":"Maggie","16/15":"Teruma","16/16":"Arkart","17/0":"Shannon","17/1":"Naltese","17/2":"Leila","17/3":"Leila","17/4":"Donovan","17/5":"Alexandir","17/6":"Galita","18/0":"Olden","18/1":"Rosa","18/2":"Camelia","18/3":"Margeret","18/4":"Glion","18/5":"Jiryo","18/6":"Dorothy","18/7":"Lloyd","18/8":"Jeff","18/9":"Efna","20/0":"Shannon","20/1":"Micah","20/2":"Gelus","20/3":"Byson","20/4":"Hector","20/5":"Leonardo","20/6":"Tilly","20/7":"Anette","20/8":"Rysha","21/0":"Deanna","21/1":"William","21/2":"Zing","21/3":"Lenbil","21/4":"Linton","21/5":"Zafa","21/6":"Balu","21/7":"Jared","21/8":"Damon","21/9":"Ian","22/0":"Shannon","22/1":"Dolgo","22/2":"Opal","22/3":"Coral","22/4":"Amber","22/5":"Elle","22/6":"Dio","22/7":"Roach","22/8":"Cindy","22/9":"Rhett","22/10":"Canny","22/11":"Talco","22/12":"Ring","22/13":"Tina","22/14":"Sabastian","23/0":"Shannon","23/1":"Shannon","23/2":"Tom","23/3":"Kolles","23/4":"Stewart","23/5":"Tinvel","23/6":"Hersh","23/7":"Vilgue","23/8":"Valens","23/9":"Andrew","23/10":"Roddy","23/11":"Morris","23/12":"Zonne","23/13":"Ryure","23/14":"Janat","23/15":"Bronze","23/16":"Gelson","23/17":"Walt","23/18":"Edward","23/19":"Bation","24/0":"Lavaar","25/0":"Boren","25/1":"Macren","25/2":"Colleen","25/3":"Kiliac","26/0":"Epona","26/1":"Chappy","30/0":"Shannon","30/1":"Bartholomy","30/2":"Leonardo","32/0":"Kelly","34/0":"Shannon","34/1":"Shannon"};
+    // AnimEntry array, talk animation, scale ...), all read through the catalogue's layouts.
 
     /**
      * RAM with an NPC's model in it (LoadNPCArea): its area's NPC file in the npc_file region, the held objects and Shannon where
@@ -370,8 +361,8 @@
                 const inBlob = md >= npcBase && md < npcBase + blob[1] - blob[0], isShannon = md >= sh.start && md < sh.end;
                 const key = inBlob ? 'blob' + area + ':' + md.toString(16) : 'x:' + md.toString(16);
                 if (!models.has(key)) models.set(key, { key, md, area, blob: inBlob ? blob : null, shannon: isShannon, users: [], scale: f, talkAnims: new Set() });
-                const e = models.get(key), label = NPC_NAMES[m + '/' + i] || 'NPC ' + m + '/' + i;
-                e.users.push({ map: m, room, index: i, name: label, kind: rom[a + N.kind] });
+                const e = models.get(key), label = personName(m, i);
+                e.users.push({ map: m, room, index: i, name: label, thing: personAt(m, i), kind: rom[a + N.kind] });
                 e.talkAnims.add(u16(a + N.talkAnim));
             }
         }
@@ -521,10 +512,6 @@
         return startY;
     }
 
-    const ITEM_NAMES = ['Spirit Light', 'Fresh Bread', 'Honey Bread', 'Healing Potion', "Dragon's Potion", 'Dew Drop', 'Mint Leaves', "Hero's Drink", 'Silent Flute',
-        "Celine's Bell", 'Replica', "Giant's Shoes", 'Silver Amulet', 'Golden Amulet', 'White Wings', 'Yellow Wings', 'Blue Wings', 'Green Wings', 'Red Wings', 'Black Wings',
-        'Earth Orb', 'Wind Jade', 'Water Jewel', 'Fire Ruby', 'Eletale Book', 'Dark Gaol Key'];   // labels only, by item ID
-
     /** A submap and its placed models, as LoadMap leaves them: models flagged 0x8000 stand on the floor. */
     function readRoom(mem, h, index) {
         const S = K.Submap, MD = K.MapModelData, MT = K.ModelTransform, D = K.MapDoor, E = K.MapEntrance;
@@ -615,7 +602,7 @@
                 const a = list + i * N.size;
                 if (mem.u16(a + N.submap) !== room.index) continue;
                 const x = mem.f32(a + N.x), z = mem.f32(a + N.z);
-                actors.push({ kind: 'npc', index: i, name: NPC_NAMES[h.map + '/' + i] || 'NPC ' + i, addr: mem.u32(a + N.anims), x, y: pollFloor(mem, room, 0, x, z), z, yrot: mem.f32(a + N.yrot), scale: mem.f32(a + N.scale), flags: 0 });
+                actors.push({ kind: 'npc', index: i, name: personName(h.map, i), addr: mem.u32(a + N.anims), x, y: pollFloor(mem, room, 0, x, z), z, yrot: mem.f32(a + N.yrot), scale: mem.f32(a + N.scale), flags: 0 });
             }
         }
         const BOSSES = bosses();
@@ -1274,9 +1261,9 @@
     }
 
     root.ModelCore = {
-        JP_SHA1, normalizeRom, sha1, Mem, BATTLE_PLACES, bosses, WALKTHROUGH, monsterLocations,
+        JP_SHA1, normalizeRom, sha1, Mem, setNames, mapName, itemName, bossName, monsterName, personName, personAt, bosses, WALKTHROUGH, monsterLocations,
         setCatalogue, checkRecords, table, block, region, symbol, assetVram, layouts: () => K,
-        MAP_NAMES, MAP_STORY, NPC_NAMES, npcMemory, listNpcModels, mapHeader, mapMemory, mapSky, compileSky, dayPalette, readRoom, roomLights, compileRoom, compileProps, roomActors, compileActors, actorLights, modelKind, placedMatrix, ROOM_STATES, pollFloor, ITEM_NAMES, readAnimEntry, readParts, listAnims, sampleSpline, buildActorMatrix, mul, posePart, readMtx, advance,
+        MAP_STORY, npcMemory, listNpcModels, mapHeader, mapMemory, mapSky, compileSky, dayPalette, readRoom, roomLights, compileRoom, compileProps, roomActors, compileActors, actorLights, modelKind, placedMatrix, ROOM_STATES, pollFloor, readAnimEntry, readParts, listAnims, sampleSpline, buildActorMatrix, mul, posePart, readMtx, advance,
         Rsp, decodeCombine, decodeTile,
     };
 })(globalThis);

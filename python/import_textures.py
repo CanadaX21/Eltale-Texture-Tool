@@ -240,7 +240,7 @@ class Importer:
                     continue
                 for k, v in targets.items():
                     writes[k] = (f, v)
-                done.append((f, t, changes, info, others, self.shared_with(t, changes)))
+                done.append((f, t, changes, list(targets), info, others, self.shared_with(t, changes)))
         if not read:
             raise SystemExit('No texture PNGs found in "%s". Nothing was written.' % folder)
         if refused:
@@ -257,7 +257,7 @@ class Importer:
 
     def report(self, done, writes, ignored, crc_changed):
         out = ['%d file(s) changed, %d ROM byte(s) written; header checksum %s.' % (len(done), len(writes), 'recomputed' if crc_changed else 'unchanged'), '']
-        for f, t, changes, info, others, shared in done:
+        for f, t, changes, keys, info, others, shared in done:
             out.append('%s  (ROM 0x%06X, %d texels, %d bytes)' % (f, t['rom'], info['texels'], len(changes)))
             for k in sorted(info):
                 if k != 'texels':
@@ -270,6 +270,8 @@ class Importer:
                 out.append('  an older name: read as that version exported it. %s New exports name it %s' % (t['retired'], t['replaced_by']))
             if shared:
                 out.append('  its bytes are shared with %s, which change too' % ', '.join(shared))
+            index = self.build['index']
+            out += ['  ' + line for line in index.consequences(index.reach(keys), t['asset'])]
             if others:
                 out.append('  same art also at %s: %s' % (' '.join('0x%06X' % o for o in others),
                                                           'written too (--all-copies)' if self.all_copies else 'left alone (use --all-copies to change them)'))
@@ -301,6 +303,8 @@ def main():
         importer = Importer(src, a.strict, a.all_copies, a.catalogue)
     except TC.CatalogueError as e:
         raise SystemExit('%s Nothing was written.' % e)
+    for w in importer.build['warnings']:
+        print('Note: ' + w)
     rom, lines = importer.run(a.folder)
     try:
         os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)

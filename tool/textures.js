@@ -1,7 +1,8 @@
 // The Texture Tool in the browser: every texture as a PNG with the same name and pixels as export_textures.py, and edited PNGs back into a new
 // copy of the ROM with the same bytes as import_textures.py. No DOM, so a test can run this in Deno against the Python tool.
 // What exists comes from the catalogue (catalogue_jp.js, or the one a decomp build wrote) and the tool's own definitions (texture_defs.js),
-// joined when a ROM is opened: use(rom, catalogue). The join, its checks and the rules are texture_catalogue.py's. See docs/TECHNICAL.md.
+// joined when a ROM is opened: use(rom, catalogue). The join, its checks and the rules are texture_catalogue.py's. Folders and whom a texture belongs
+// to come from the catalogue's index of the game (index.js, game_index.py), colours from colours.js. See docs/TECHNICAL.md.
 (function (root) {
     'use strict';
     const DEFS = root.TEXTURE_DEFS, SHIPPED = root.ELTALE_CATALOGUE;
@@ -15,6 +16,8 @@
     const key5 = (r, g, b, a) => [TO5(r), TO5(g), TO5(b), a >= 128 ? 1 : 0];
     const rowBytesOf = (w, siz) => (w * siz + 7) >> 3;
     const c5 = v => Math.floor(v * 255 / 31);
+    // the one thing a build may report that is the original game's own way (texture_catalogue.PAST_READ)
+    const PAST_READ = /^(asset-\d{5}): (\S+) \(command \d+\) reads 0x([0-9A-F]+) bytes past its end, and they are no longer the original ROM's: what follows it changed or moved, so that load draws something else$/;
 
     class CatalogueError extends Error {}
     class Unavailable extends Error {}
@@ -82,11 +85,50 @@
     const spanOk = (rom, o, n, h) => o >= 0 && o + n <= rom.length && sha1(rom.subarray(o, o + n)) === h;
 
     // ---------------------------------------------------------------- the catalogue and the ROM
+    /** The problems that are loads of the original game reading past a picture into bytes this build changed, and all others (texture_catalogue.past_reads). */
+    function pastReads(problems) {
+        const known = new Set((SHIPPED.past_reads || []).map(p => `${p.asset} ${p.symbol} ${p.bytes}`)), ours = [], others = [];
+        for (const t of problems) {
+            const m = typeof t === 'string' ? PAST_READ.exec(t) : null;
+            if (m && known.has(`${m[1]} ${m[2]} ${parseInt(m[3], 16)}`)) ours.push({ asset: m[1], symbol: m[2], bytes: parseInt(m[3], 16) });
+            else others.push(t);
+        }
+        return { ours, others };
+    }
+    function pastReadText(p, index) {
+        const over = index.file(p.asset), who = [];
+        for (const f of index.files.values()) for (const r of f.read_past_by || []) if (r.symbol === p.symbol) who.push(...index.owners(r.file));
+        return `The game's list ${p.symbol} reads ${p.bytes} bytes past ${over ? over.path.slice('assets/'.length) : p.asset}, and this build changed what lies there: the change shows in what that list draws${who.length ? ` (${EltaleIndex.listed(who.map(EltaleIndex.label))})` : ''}.`;
+    }
+
+    /** The catalogue's index, as far as the tool reads it (texture_catalogue.check_index: the same checks, the same words). One written before the index has none. */
+    function checkIndex(cat) {
+        if (cat.files === undefined && cat.entities === undefined) return;
+        const obj = v => v !== null && typeof v === 'object' && !Array.isArray(v), str = v => typeof v === 'string', int = Number.isInteger, none = v => v === undefined || v === null;
+        const list = (v, ok) => none(v) || Array.isArray(v) && v.every(ok), where = v => none(v) || obj(v) && ['rom', 'size'].every(k => str(v[k]) && /^0x[0-9A-Fa-f]+$/.test(v[k]));
+        const path = v => str(v) && /^assets\/[^\\:]+$/.test(v) && !v.split('/').some(p => p === '' || p === '.' || p === '..');
+        const bad = what => { throw new CatalogueError(`This catalogue is damaged: its index of the game${what}.`); };
+        if (![cat.files, cat.entities].every(l => Array.isArray(l) && l.length)) bad(' is empty');
+        cat.files.forEach((f, i) => {
+            if (!(obj(f) && str(f.id) && path(f.path) && str(f.kind) && ['belongs_to', 'used_by', 'drawn_also'].every(k => list(f[k], str)) && ['code', 'loaded_by'].every(k => list(f[k], c => obj(c) && str(c.symbol)))
+                && list(f.read_past_by, r => obj(r) && str(r.symbol) && str(r.file) && int(r.bytes) && str(r.past_the_end_of)) && where(f.original) && where(f.build))) bad(`, file ${i + 1}`);
+        });
+        cat.entities.forEach((e, i) => {
+            const numbered = ['monster', 'boss', 'item', 'map'];
+            if (!(obj(e) && str(e.kind) && (str(e.id) || str(e.told_by)) && (none(e.name) || obj(e.name)) && (none(e.folder) || path(e.folder)) && (none(e.game) || obj(e.game))
+                && (!numbered.includes(e.kind) || obj(e.game) && int(e.game.number) && (e.kind !== 'monster' || int(e.game.set)))
+                && list(e.models, m => obj(m) && Array.isArray(m.animations) && m.animations.every(a => obj(a) && int(a.number))) && ['placed', 'met_in'].every(k => list(e[k], p => obj(p) && str(p.room))) && list(e.places, obj))) bad(`, thing ${i + 1}`);
+        });
+    }
+
+    /** Returns the original game's own reads past a picture that the build reports: they are no fault. Anything else it reports is (texture_catalogue.check_catalogue). */
     function checkCatalogue(cat) {
         if (!cat || typeof cat !== 'object' || !('schema' in cat) || !('assets' in cat)) throw new CatalogueError('This is not an asset catalogue: it has no schema or assets.');
         if (!SCHEMAS.includes(cat.schema)) throw new CatalogueError(`This catalogue has schema ${cat.schema}; this tool reads schema ${SCHEMAS.join(', ')}. Use the tool that came with that build, or rebuild the catalogue.`);
         if (cat.original_rom_sha1 !== JP_SHA1) throw new CatalogueError(`This catalogue is of another ROM (its original ROM has SHA-1 ${cat.original_rom_sha1}): this tool is for Eltale Monsters (Japan).`);
-        if (cat.problems && cat.problems.length) throw new CatalogueError(`The build that wrote this catalogue reported ${cat.problems.length} problem(s), so it is not used.`);
+        if (cat.problems !== undefined && cat.problems !== null && !Array.isArray(cat.problems)) throw new CatalogueError('This catalogue is damaged: its list of problems.');
+        const reported = cat.problems && cat.problems.length ? pastReads(cat.problems) : { ours: [], others: [] };
+        if (reported.others.length) throw new CatalogueError(`The build that wrote this catalogue reported ${reported.others.length} problem(s), so it is not used. The first: ${reported.others[0]}`);
         // its structure, as far as the tool reads it (texture_catalogue.check_catalogue: the same checks, the same words)
         if (!Array.isArray(cat.assets) || !Array.isArray(cat.references)) throw new CatalogueError('This catalogue is damaged: it has no list of assets or of references.');
         const seen = new Set(), obj = v => v !== null && typeof v === 'object' && !Array.isArray(v), str = v => typeof v === 'string';
@@ -101,6 +143,8 @@
         // the bytes its drawn window reads that no asset holds, each with its hash (the decomp's catalogue, `unheld`)
         for (const r of cat.references) if (r.unheld != null && !(Array.isArray(r.unheld) && r.unheld.every(u => obj(u) && ['rom', 'size', 'sha1'].every(k => str(u[k])))))
             throw new CatalogueError(`This catalogue is damaged: the window bytes of a reference of ${r.asset !== null ? r.asset : `${obj(r.in) ? r.in.symbol : undefined}[${r.entry}]`}.`);
+        checkIndex(cat);
+        return reported.ours;
     }
 
     /** The catalogue's identity: SHA-1 of its assets' build layer and formats, in identity order (texture_catalogue.fingerprint). */
@@ -148,7 +192,17 @@
         return null;
     }
 
-    function join(cat, defs, rom, shipped, original) {
+    /** Where the source has the row's picture, and whom it belongs to (texture_catalogue.folder_and_users): a view stands by the first picture it reaches. */
+    function folderAndUsers(row, index, before, view) {
+        let id = row.definition.asset;
+        if (view) {
+            const start = hx(view.start.rom), prior = index.ordered.filter(o => o.lo <= start);
+            id = view.reaches && view.reaches.length ? view.reaches[0] : prior.length ? prior[prior.length - 1].a.id : null;
+        }
+        return id ? { folder: index.folder(id) || before.folder(id), users: index.usedBy(id) } : { folder: '', users: '' };
+    }
+
+    function join(cat, defs, rom, shipped, original, index, before) {
         const A = new Map(cat.assets.map(a => [a.id, a])), refs = new Map(), ship = new Map((shipped ? shipped.assets : []).map(a => [a.id, a]));
         for (const r of cat.references) { if (r.asset === null) continue; if (!refs.has(r.asset)) refs.set(r.asset, []); refs.get(r.asset).push(r); }
         const refsOf = id => refs.get(id) || [];
@@ -174,9 +228,10 @@
         };
         for (const row of [...defs.rows, ...(defs.new_rows || [])]) {
             const t = { ...PRESENTATION };
-            for (const k of [...Object.keys(PRESENTATION), 'file', 'folder']) if (k in row) t[k] = row[k];
+            for (const k of [...Object.keys(PRESENTATION), 'file']) if (k in row) t[k] = row[k];
             Object.assign(t, { pal: null, pal_key: null, pal_n: 0, palette_asset: '', palette_given: '', overlaps: [], retired: null, isNew: !!row.new, view: '' });
-            const d = row.definition;
+            const d = row.definition, seen = d.view ? viewOf(cat, d.view) || (shipped && viewOf(shipped, d.view)) : null;
+            Object.assign(t, folderAndUsers(row, index, before, seen && seen.start.rom ? seen : null));
             try {
                 if (d.supplement) {
                     const s = d.supplement;
@@ -234,7 +289,7 @@
                 t.file = rename(t.file, t.w, t.h, t.fmt, t.siz);
             } catch (e) {
                 if (!(e instanceof Unavailable)) throw e;
-                unavailable.push([row.folder + '/' + row.file, e.message]);
+                unavailable.push([t.folder + '/' + row.file, e.message]);
                 continue;
             }
             records.push(t);
@@ -251,24 +306,26 @@
     }
 
     // the state: what use() last joined
-    const S = { cat: null, build: null, records: [], unavailable: [], retired: [], byRom: new Map() };
+    const S = { cat: null, build: null, index: null, colours: null, records: [], unavailable: [], retired: [], byRom: new Map() };
 
     /** Open a ROM: the shipped catalogue for the original ROM, or the catalogue given (one a decomp build wrote, for the ROM it wrote). */
     function use(romBytes, catalogue = null) {
         const cat = catalogue || SHIPPED, sha = sha1(romBytes);
-        checkCatalogue(cat);
+        const known = checkCatalogue(cat);
         if (!catalogue && sha !== JP_SHA1) throw new CatalogueError(`This is not the original Japanese ROM (its SHA-1 is ${sha}). For a ROM a decomp build wrote, load the catalogue that build wrote (build/eltail.jp.catalogue.json). A ROM this tool built, or a patched ROM, is not a starting point.`);
         const build = checkRom(cat, romBytes, sha);
         build.fingerprint = fingerprint(cat);
         build.schema = cat.schema;
-        const j = join(cat, DEFS, romBytes, SHIPPED, sha === JP_SHA1);
+        const index = new EltaleIndex.Index(cat, SHIPPED), before = cat === SHIPPED ? index : new EltaleIndex.Index(SHIPPED, SHIPPED);
+        build.warnings = known.map(p => pastReadText(p, index));
+        const j = join(cat, DEFS, romBytes, SHIPPED, sha === JP_SHA1, index, before);
         const toolBad = j.unavailable.filter(u => u[1].includes('not found unchanged at its original offset'));
         // only with the catalogue the tool ships: a decomp build's own catalogue may describe a build that changed bytes no asset holds
         if (build.original_layout && build.kind !== 'original' && toolBad.length && cat.trimmed)
             throw new CatalogueError(`This ROM is not the original Japanese ROM (its SHA-1 is ${sha}). The catalogue describes the original layout, and ${toolBad.length} of the textures the tool defines itself hold other bytes in this ROM (first ${toolBad[0][0]}). A ROM this tool built, or a patched ROM, is not a starting point: open the original, or a decomp build with the catalogue it wrote.`);
-        Object.assign(S, { cat, build, records: j.records, unavailable: j.unavailable, retired: j.retired, byRom: new Map() });
+        Object.assign(S, { cat, build, index, colours: new EltaleColours.Colours(romBytes, index, SHIPPED, sha === JP_SHA1), records: j.records, unavailable: j.unavailable, retired: j.retired, byRom: new Map() });
         for (const t of S.records) { if (!S.byRom.has(t.rom)) S.byRom.set(t.rom, []); S.byRom.get(t.rom).push(t); }
-        return { build, unavailable: j.unavailable };
+        return { build, unavailable: j.unavailable, warnings: build.warnings };
     }
 
     // ---------------------------------------------------------------- pictures
@@ -474,6 +531,16 @@
         const ihdr = new Uint8Array(13), v = new DataView(ihdr.buffer);
         v.setUint32(0, w); v.setUint32(4, h); ihdr[8] = 8; ihdr[9] = 6;
         return joinParts([Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10), chunk('IHDR', ihdr), chunk('IDAT', await stream(raw, CompressionStream, 'deflate')), chunk('IEND', new Uint8Array(0))]);
+    }
+
+    /** A PNG of 8-bit samples as they are: type 0 grey, 3 indices into plte and trns, 4 grey and alpha, 6 RGBA (source_edits.js). */
+    async function writeSamples(w, h, type, samples, plte, trns) {
+        const n = { 0: 1, 3: 1, 4: 2, 6: 4 }[type] * w, raw = new Uint8Array((n + 1) * h);
+        for (let y = 0; y < h; y++) raw.set(samples.subarray(y * n, (y + 1) * n), y * (n + 1) + 1);
+        const ihdr = new Uint8Array(13), v = new DataView(ihdr.buffer);
+        v.setUint32(0, w); v.setUint32(4, h); ihdr[8] = 8; ihdr[9] = type;
+        return joinParts([Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10), chunk('IHDR', ihdr), ...(type === 3 ? [chunk('PLTE', plte), chunk('tRNS', trns)] : []),
+            chunk('IDAT', await stream(raw, CompressionStream, 'deflate')), chunk('IEND', new Uint8Array(0))]);
     }
 
     /** A palette PNG: the indices as the texels, the palette's colours and transparency, 4 or 8 bits. */
@@ -728,6 +795,15 @@
             return { changes: out, info };
         }
 
+        /** Where the same picture is stored again, byte for byte. */
+        copies(t) { return t.retired ? [] : [...this.byArt.get(this.artKey(t))].filter(o => o !== t.rom).sort((a, b) => a - b); }
+        /** All that an edit writes: its own bytes, and those of the identical copies where they are asked for. */
+        targets(t, changes, others = this.copies(t)) {
+            const out = new Map(changes);
+            if (this.allCopies) for (const o of others) for (const [k, v] of changes) out.set(k - t.rom + o, v);
+            return out;
+        }
+
         /** The other exported files whose bytes this edit changes: not the same image under another palette or format (the same bytes, start to end). */
         sharedWith(t, changes) {
             if (!changes.size) return [];
@@ -767,25 +843,18 @@
                     continue;
                 }
                 if (!changes.size && !Object.keys(info).length) continue;
-                const others = t.retired ? [] : [...this.byArt.get(this.artKey(t))].filter(o => o !== t.rom).sort((a, b) => a - b);
-                const targets = new Map(changes);
-                if (this.allCopies) for (const o of others) for (const [k, v] of changes) targets.set(k - t.rom + o, v);
+                const others = this.copies(t);
+                const targets = this.targets(t, changes, others);
                 let clash = null;
                 for (const [k, v] of targets) if (writes.has(k) && writes.get(k)[1] !== v) { clash = k; break; }
                 if (clash !== null) { refused.push(`${file.path}: writes a different value to ROM 0x${hex6(clash)} than ${writes.get(clash)[0]}`); continue; }
                 for (const [k, v] of targets) writes.set(k, [f, v]);
-                done.push({ f, t, changes, info, others, shared: this.sharedWith(t, changes) });
+                done.push({ f, t, changes, keys: [...targets.keys()], info, others, shared: this.sharedWith(t, changes) });
             }
-            const colours = [];
-            const tintKeys = Object.keys(tints);
-            if (tintKeys.length && this.modified) refused.push('tints.json: colour edits name the original ROM\'s display list commands, so they are not built into a modified build: take them out');
-            else for (const [at, rgb] of Object.entries(tints)) {
-                const o = parseInt(at, 16);
-                if (this.src[o] !== 0xFA) { refused.push(`tints.json: ROM 0x${hex6(o)} is not a colour command`); continue; }
-                if (rgb.length !== 3 || rgb.some(v => !Number.isInteger(v) || v < 0 || v > 255)) { refused.push(`tints.json: ROM 0x${hex6(o)} wants a colour of three numbers from 0 to 255`); continue; }
-                colours.push({ o, rgb, was: [this.src[o + 4], this.src[o + 5], this.src[o + 6]] });
-                rgb.forEach((v, c) => writes.set(o + 4 + c, ['tints.json', v]));
-            }
+            // a colour is written by what its command is, and only over the colour it was changed from (colours.js)
+            const asked = S.colours.read(tints), planned = S.colours.plan(asked.colours), colours = planned.writes;
+            refused.push(...asked.refused, ...planned.refused);
+            for (const c of colours) c.to.forEach((v, i) => writes.set(c.place + 4 + i, ['tints.json', v]));
             if (!read && !colours.length && !refused.length) return { refused: [], none: true };
             if (refused.length) return { refused };
             const rom = new Uint8Array(this.src);
@@ -799,20 +868,25 @@
             const lines = this.report(done, writes, crcChanged);
             if (colours.length) {
                 if (!done.length) lines.splice(2);
-                lines.push(...colours.sort((a, b) => a.o - b.o).map(c => `colour at ROM 0x${hex6(c.o)}: ${c.was.join(', ')} -> ${c.rgb.join(', ')}`));
+                for (const c of colours.sort((a, b) => a.place - b.place)) {
+                    lines.push(`colour ${c.n + 1} of ${S.colours.name(c.list)} (ROM 0x${hex6(c.place)}): ${c.was.join(', ')} -> ${c.to.join(', ')}`);
+                    const o = S.index.owners(c.list.id);
+                    if (o.length > 1) lines.push(`  It is shared by ${o.length}: ${EltaleIndex.listed(o.map(EltaleIndex.label))}. All of them change.`);
+                }
             }
-            return { rom, lines, done, colours };
+            return { rom, lines, done, colours, writes };
         }
 
         report(done, writes, crcChanged) {
             const out = [`${done.length} file(s) changed, ${writes.size} ROM byte(s) written; header checksum ${crcChanged ? 'recomputed' : 'unchanged'}.`, ''];
-            for (const { f, t, changes, info, others, shared } of done) {
+            for (const { f, t, changes, keys, info, others, shared } of done) {
                 out.push(`${f}  (ROM 0x${hex6(t.rom)}, ${info.texels || 0} texels, ${changes.size} bytes)`);
                 for (const k of Object.keys(info).sort()) if (k !== 'texels') out.push(`  ${k}: ${info[k]}`);
                 if (t.pal_src === 'runtime') out.push('  its palette is faded at run time, so these colours will shift through the day');
                 else if (t.pal_src === 'inherited') out.push('  its palette was inferred, not read from its own list: check it in play');
                 if (t.retired) out.push(`  an older name: read as that version exported it. ${t.retired} New exports name it ${t.replaced_by}`);
                 if (shared.length) out.push(`  its bytes are shared with ${shared.join(', ')}, which change too`);
+                for (const line of S.index.consequences(S.index.reach(keys), t.asset).lines) out.push('  ' + line);
                 if (others.length) out.push(`  same art also at ${others.map(o => '0x' + hex6(o)).join(' ')}: ${this.allCopies ? 'written too (also change identical copies is ticked)' : 'left alone (tick also change identical copies to change them)'}`);
             }
             if (!done.length) out.push('No edited pixels found: the new ROM is identical to the original.');
@@ -820,16 +894,22 @@
         }
     }
 
-    /** The exported texture at this offset in the open ROM: with this palette if it has several, else the first. */
-    function findRow(o, pal) {
-        const rows = S.byRom.get(o);
-        if (!rows) return null;
-        return rows.find(t => t.pal === pal) || rows[0];
+    /**
+     * The exported texture a drawn one is: at its place in the open ROM, on its palette if it is colour-indexed, in the format it is drawn in. One place can
+     * be drawn in several formats, each with a file of its own, so the place alone does not tell: without a file of that format there is none to offer.
+     * Of several, the one of the drawn size, else the whole stored picture, else the first.
+     */
+    function findRow(o, pal, fmt, siz, w, h) {
+        let rows = (S.byRom.get(o) || []).filter(t => t.fmt === fmt && t.siz === siz);
+        if (fmt === 'CI' && rows.some(t => t.pal === pal)) rows = rows.filter(t => t.pal === pal);
+        return rows.find(t => t.w === w && t.h === h) || rows.find(t => t.definition === 'catalogue: stored') || rows[0] || null;
     }
+    /** The files at a place, whatever format they show it in. */
+    const filesAt = o => S.byRom.get(o) || [];
 
     root.TextureTool = {
-        use, checkCatalogue, checkRom, fingerprint, findRow, decode, indices, paletteRgba, storedAlpha, md5, sha1, fixCrc, readPng, writePng, writePalettePng, picturePng, readZip,
+        use, checkCatalogue, checkRom, fingerprint, findRow, filesAt, decode, rawOf, indices, paletteRgba, storedAlpha, md5, sha1, fixCrc, readPng, writePng, writePalettePng, writeSamples, picturePng, readZip,
         manifest, romJson, swatches, paletteSwatch, exportAll, Importer, Refused, CatalogueError, hex6, rowBytes, JP_SHA1,
-        get records() { return S.records; }, get unavailable() { return S.unavailable; }, get build() { return S.build; }, get retired() { return S.retired; },
+        get records() { return S.records; }, get unavailable() { return S.unavailable; }, get build() { return S.build; }, get index() { return S.index; }, get colours() { return S.colours; }, get catalogue() { return S.cat; }, get retired() { return S.retired; },
     };
 })(globalThis);

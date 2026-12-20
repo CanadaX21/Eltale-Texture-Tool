@@ -4,7 +4,7 @@
 
 See README.md.
 """
-import argparse, collections, hashlib, os, sys
+import argparse, collections, csv, hashlib, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -33,19 +33,39 @@ def not_original(path, rom):
 OLD_MONSTER_FOLDERS = ['0_holyplains', '1_dondoran', '2_bluecave', '3_desert', '4_normoon', '5_mammon']      # before 1.1.1
 
 
-def retire_old_monster_folders(out):
-    """An export written over an earlier one would otherwise keep these beside the new folders, as duplicates. Only their PNGs
-    go, and --overwrite has already said edits inside an export are lost. Anything else stays, with the folders that hold it."""
-    gone = 0
+def retire_earlier_export(out):
+    """An export written over an earlier one would otherwise keep that one's files beside the new, as duplicates: a version may name a folder anew (2.5.0
+    follows the decompilation's folders). Only what the earlier export's own manifest lists goes, with its contact sheets, and --overwrite has already said
+    that edits inside an export are lost. The PNGs in the monster folders of before 1.1.1 go whether it lists them or not, as they have since 1.1.1: an
+    export written over one of those may have left them. Anything else stays, with the folders that hold it."""
+    with open(os.path.join(out, 'manifest.csv'), encoding='utf-8', newline='') as f:
+        rows = [(r.get('folder') or '', r.get('file') or '') for r in csv.DictReader(f)]
+    top, gone = os.path.abspath(out), 0
+    for folder in sorted({r[0] for r in rows}, key=len, reverse=True):
+        d = os.path.abspath(os.path.join(out, *folder.split('/')))
+        try:
+            if not folder or d == top or os.path.commonpath([top, d]) != top or not os.path.isdir(d):
+                continue
+        except ValueError:          # another drive
+            continue
+        for name in {r[1] for r in rows if r[0] == folder} | {'_sheet.png'}:
+            p = os.path.join(d, name)
+            if name.lower().endswith('.png') and os.path.basename(name) == name and os.path.isfile(p):
+                os.remove(p)
+                gone += 1
+        while d != top and not os.listdir(d):
+            os.rmdir(d)
+            d = os.path.dirname(d)
     for name in OLD_MONSTER_FOLDERS:
-        top = os.path.join(out, 'monsters', name)
-        for d, _, files in os.walk(top, topdown=False):
+        for d, _, files in os.walk(os.path.join(out, 'monsters', name), topdown=False):
             for f in files:
                 if f.lower().endswith('.png'):
                     os.remove(os.path.join(d, f))
                     gone += 1
             if not os.listdir(d):
                 os.rmdir(d)
+    if os.path.isdir(os.path.join(out, 'monsters')) and not os.listdir(os.path.join(out, 'monsters')):
+        os.rmdir(os.path.join(out, 'monsters'))
     return gone
 
 
@@ -71,10 +91,10 @@ def sheet(rom, rows, path):
 
 
 def export(rom, out, catalogue=None, sheets=True, over_export=False):
-    """write the export; (records, unavailable, build). over_export: out holds an earlier export, whose pre-1.1.1 monster folders go"""
+    """write the export; (records, unavailable, build). over_export: out holds an earlier export, whose own files go first"""
     cat, build, records, unavailable, retired = TC.load(rom, catalogue)
     if over_export:
-        retire_old_monster_folders(out)     # only over a real export: a folder without a manifest may be someone's mod
+        retire_earlier_export(out)     # only over a real export: a folder without a manifest may be someone's mod
     defs = TC.read_data(TC.find_data('texture_defs.js'))
     os.makedirs(out, exist_ok=True)
     folders = collections.defaultdict(list)
@@ -135,6 +155,8 @@ def main():
         raise SystemExit('%s Nothing was written.' % e)
     folders = {t['folder'] for t in records}
     print('%d textures in %d folders -> %s' % (len(records), len(folders), os.path.abspath(out)))
+    for w in build['warnings']:
+        print('Note: ' + w)
     if unavailable:
         print('%d definitions this catalogue and ROM can\'t serve were left out: see coverage.txt' % len(unavailable))
     print('Copy the ones you want to change into a folder of your own and edit them there, keeping the same width and height, then:')

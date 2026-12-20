@@ -1,12 +1,12 @@
 # The command-line version
 
-Version 2.4.1
+Version 2.5.0
 
 Since 2.0.0 the main tool is a page you open in your browser: see the [README](../README.md). These scripts are the command-line version, for
 anyone who prefers a terminal or drag and drop. They need Python and Pillow, and they build the same ROM as the page from the same files. They can't change
 the colours of grey textures, and they don't read `tints.json`.
 
-It exports every texture from the Japanese ROM of Eltale Monsters as a PNG in named folders. You edit the ones you like, and it puts them back into a new copy
+It exports every texture from the Japanese ROM of Eltale Monsters as a PNG, in the decompilation's folders, such as `actors/monsters/were_hare`. You edit the ones you like, and it puts them back into a new copy
 of the ROM that you can play.
 
 It works on the **original Japanese ROM**, so the result is still the Japanese game, and on a ROM you built yourself from the
@@ -94,8 +94,8 @@ Some tips:
 - **Back up your folder.** It's the only thing you can't rebuild. The ROM can always be made again from your folder and the original.
 - **Keep the export as your reference.** Don't edit inside `exported_textures`: exporting again would overwrite those files, which is why the
   tool asks for `--overwrite` first.
-- **Use subfolders if you like,** such as `brian/` or `town_walls/`. The tool reads them all and ignores their names. That includes the old
-  monster folder names from before 1.1.1, like `4_normoon`, so a mod you've already started still builds the same.
+- **Use subfolders if you like,** such as `brian/` or `town_walls/`. The tool reads them all and ignores their names. That includes the
+  folders of every older version, like `monsters/4_normoon`, so a mod you've already started still builds the same.
 - **Files from 2.0.0 still work.** Four of its files had a mistake, so new exports name them differently: the title cursor (`_16x11_`, it was
   one row too tall), the intro's glowing orb (`_64x63_`, the same), the HUD font (now on its real palette, `_palD7DBE8`) and the HUD sheet's second copy under the wrong palette (gone: edit
   the sheet itself). Your old copies still build as before, with two exceptions: an edit in the old cursor's 12th row, which 2.0.0 wrote over the display list after the cursor, and an edit in the old orb's 64th row, which it wrote over the orb's palette, are now refused. The report says what changed.
@@ -128,10 +128,10 @@ Some tips:
 
 - `manifest.csv` lists every texture: address, format, size, palette, what uses it, the decompilation's catalogue asset it comes from, and how
   it's shown.
-- `coverage.txt` counts the files by where their definition comes from, and lists the few textures the catalogue doesn't hold yet, which the tool
-  defines itself.
+- `coverage.txt` counts the files by where their definition comes from.
 - Most files are named `tex_` plus their address, because nobody has named them yet.
-- Monsters have a folder each, using the English names. NPCs are still grouped by file, not by character.
+- The folders are the decompilation's: a folder for each monster, boss, person and map, under their English names, and a `shared` folder beside them for what several use.
+- `used_by` in `manifest.csv` names everyone a texture belongs to, or the game's code that reads it.
 
 ## A ROM you built from the decompilation
 
@@ -145,7 +145,16 @@ python path/to/import_textures.py my_folder --rom "built.z64" --catalogue path/t
 
 The tool checks that the catalogue describes that ROM, texture by texture, and says so if it doesn't. File names keep the original ROM's
 addresses, so a folder you made on the original ROM builds on your ROM too: each file goes wherever that build put its texture. A texture your
-build resized, or stored in another format, gets its new size and format in its name. The few textures the tool defines itself are offered only where their bytes are unchanged.
+build resized, or stored in another format, gets its new size and format in its name.
+
+### Into the source
+
+`apply_to_source.py` puts edits into a clone of the decompilation. They come from the page: press **Save for the source** there, which also takes your
+colours along. The [README](../README.md#put-your-edits-into-the-source) says how. It needs only the clone, not Pillow:
+
+```
+python3 path/to/apply_to_source.py my_mod_for_the_source.zip --source path/to/your/clone [--check]
+```
 
 ## Sharing your mod
 
@@ -167,7 +176,7 @@ on it and get exactly the same result.
 
 - I've tested this on Windows and Linux, and tested the resulting ROMs in Project64. Real hardware is untested.
 - Some textures share bytes with others: a window the game draws past the end of its image, rows of one table that overlap. The report names
-  the other files an edit changes too.
+  the other files an edit changes too, and who they belong to.
 - Art that the game only builds while running isn't exported.
 
 ## License

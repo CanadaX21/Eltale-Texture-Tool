@@ -1,5 +1,44 @@
 # Changelog
 
+## 2.5.0: the tool on the decompilation's index, and your edits into its source
+
+The decompilation now has an index of the game: what every file is, who it belongs to and who else uses it. The tool reads
+that instead of lists of its own, so it can tell you what a change will touch, and it can hand your edits to the source.
+
+**New**
+- **What a change reaches.** The Textures tab says who a texture or colour belongs to. If a change would show on more than
+  the one character or picture, the page tells you who and what, and asks first.
+- **Save for the source** saves your textures and colours for a clone of the decompilation, and `python/apply_to_source.py`
+  puts them in. It checks every file first, never writes over other work of yours, and the source then builds the same ROM
+  as the tool.
+- **One search** goes through every character, monster, room and texture, in English or Japanese.
+- **Colours on a ROM you built** from the decompilation can be changed and built, like on the original.
+
+**Fixed**
+- On 106 models, a texture was offered in another format than the one the model draws. For 105 of them it was the small grey
+  strip that most characters share, offered as colour: an edit saved that way also changed the texture after it. A model now
+  always offers the file of the format it draws.
+- A ROM you built no longer stops opening after you change a texture that the original game reads past into.
+- Choosing a colour on a ROM you built no longer stops the whole build.
+- Searching "were hare" finds the Were Hare wherever you search.
+- The Catalogue button's tooltip said that a ROM you built opens with its textures only.
+- PNGs dropped anywhere on the page are added. Before, only a drop on the texture itself worked when the page was opened from disk.
+- Choosing a working folder that already has another version of an edit no longer drops the browser's: it goes into `from_the_browser`.
+- A `tints.json` that can't be read is named and left alone. Before, it looked like no colours at all and was written over.
+- Of two files for the same texture added together, the second is refused by name. Before, the last one won and both were counted.
+
+**Changed**
+- Names of characters, monsters, bosses, items and maps, and what each animation is, are the decompilation's. 26 names and
+  Brian's animations read differently: what was his "hit" is his dodge, for example.
+- Exports are in the decompilation's folders, such as `actors/monsters/were_hare`. File names are the same, and import has
+  never read folders, so older mods work as they are. In `manifest.csv`, `folder` and `used_by` changed, nothing else.
+- `tints.json` names a colour by the list it's in. Files from before are read as they are, and kept when a new one is
+  written. Versions before 2.5.0 can't read the new form.
+- Exporting over an earlier export with `--overwrite` removes that export's own files first, so none are left in old folders.
+- The bundled catalogue is the one of the decompilation's twenty-eighth snapshot, its version 1.0.
+
+For the original ROM, every exported texture has the same file name and the same pixels, and every mod builds the same ROM.
+
 ## 2.4.1: a ROM built from today's decompilation opens again
 
 The decompilation gave some of its records, tables and blocks better names. 2.4.0 looked for the old ones, so a ROM you

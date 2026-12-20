@@ -19,14 +19,7 @@
         },
     };
 
-    // Brian's animations, from the SetAnimation calls in src/actors/player.c; 4, 5, 6, 19, 20, 21 have no call there and stay numbers.
-    const BRIAN_ANIM_NOTES = {
-        0: 'field idle', 1: 'walk', 2: 'run', 3: 'cast', 7: 'hit', 8: 'damaged', 9: 'knocked down', 10: 'staff swing', 11: 'staff swing 2',
-        12: 'sign: start', 13: 'sign: hold', 14: 'message closed', 15: 'stop', 16: 'battle won', 17: 'battle idle', 18: 'battle start',
-        22: 'item / self: hold', 23: 'item / self: start', 24: 'item / self: end', 25: 'low-HP idle', 26: 'door', 27: 'sign (other)',
-        28: 'pick up', 29: 'pick up: hold',
-    };
-
+    // What each animation is, for everybody, the decompilation's index says (index.js, roles). How fast it plays, it does not:
     // The rate each animation plays at (SetAnimation's nextFramerate): every other Brian animation is 1.
     // Walk and run follow the stick, want * 14 + 3 (BrianState_Walk, BrianState_Run). Walk: 10, what BrianWalkThroughDoor sets.
     // Run: 31, the stick at full (want = 2).
@@ -37,16 +30,6 @@
     const monBase = () => C.region('monster_file').start, statsSize = () => C.layouts().MonsterBaseData.size;
     // src/actors/npc_enemy.c: walk and hurt play at 10 in a normal battle, 1 in a boss battle (gBattleState 0x100). Attacks are 1.
     const MONSTER_FAST_RATE = 10;
-    // Labels only, by model ID. The ROM's own names are Japanese.
-    const MONSTER_NAMES = [
-        ['Were Hare', 'Hell Hound', 'Man Eater', 'Big Mouth', 'Bumbershoot', 'Parassault', 'Ork Jr', 'Gremlin', 'Skeleton', 'Ghosthound', 'Merrow', 'Wolf Goat'],
-        ['Goblin', 'Frog King', 'Apophis', 'Mad Doll', 'Death Hugger', 'Kobold', 'Man Trap', 'Bat', 'Frog Knight', 'Marionasty', 'Dark Goblin', 'Hot Lips', 'Ghost Stalker', 'Treant', 'Cockatrice'],
-        ['Multieyes', 'Mimic', 'Crawler', 'Scorpion', 'Scarecrow', 'Wyvern', 'Skelebat', 'Cryshell', 'Bloodgel', 'Catapillar', 'Fishman'],
-        ['Sandman', 'Were Cat', 'Nightmare', 'Blue Man', 'Winged Sunfish', 'Gloom Wing', 'Ogre', 'Rocky', 'Red Wyvern', 'Flamed Mane', 'Magma Fish', 'Rose Knight', 'White Knight'],
-        ['Ork', 'Ghost', 'Will O Wisp', 'Sprite', 'Jack O Lantern', 'Arachnoid', 'Lamia', 'Temptress', 'Pixie', 'Grangach', 'Thunder Gel', 'Termant'],
-        ['Judgment', 'Pale Rider', 'Pin Head', 'Spriggan'],
-    ];
-
     let rom = null, mem = null, rsp = null, renderer = null;
     let source = 'brian', models = [], chosen = null, animList = [], current = null, model = null, labelFilter = '';
     let frame = 0, total = 0, playing = true, last = 0, carry = 0, speed = 1;
@@ -57,9 +40,9 @@
     let showSky = true, showFog = false, lastView = null, testFog = null;
     let mapView = null, showDoors = true, showActors = true, exportNote = '', mainMem = null, mainRsp = null;
     let activeTab = 'props', selBone = -1, dlIso = null, dlTable = [], roomIso = null, transparent = false, bgColor = [0.075, 0.09, 0.11], gifBusy = false, animQuery = '';
-    let seenTex = new Map(), selTex = null, modelSource = 'brian', lastOf = {};
+    let seenTex = new Map(), primUse = new Map(), selTex = null, modelSource = 'brian', lastOf = {};
     const TT = globalThis.TextureTool, work = new Workspace(), workReady = work.init();
-    const mod = { files: [], tints: {}, result: null, importers: {}, edited: new Set(), stamps: '' };
+    const mod = { files: [], raw: {}, colours: new Map(), unread: new Map(), older: new Map(), old: false, locked: '', result: null, importers: {}, edited: new Set(), stamps: '' };
     let origRom = null, texFolder = null, selRow = null, replaceFor = null;
     let loadedCatalogue = null, texturesOnly = false;      // a catalogue a decomp build wrote, for the ROM it wrote; textures only where its records don't hold the ROM
     const keys = new Set();
@@ -69,6 +52,14 @@
     const hex = v => '0x' + (v >>> 0).toString(16).toUpperCase();
 
     function loadRom(bytes, name, keepOut) {
+        if (asking) asking(false);          // a question about the ROM that is open now
+        const had = rom;
+        try { openRom(bytes, name, keepOut); } catch (e) {
+            if (rom !== had) { rom = null; chosen = null; model = null; mapView = null; current = null; models = []; $('romName').textContent = ''; $('romWarn').hidden = true; $('models').textContent = ''; $('anims').textContent = ''; $('status').textContent = 'No ROM open'; }
+            throw e;
+        }
+    }
+    function openRom(bytes, name, keepOut) {
         const data = C.normalizeRom(bytes);
         const hash = C.sha1(data);
         if (hash !== C.JP_SHA1 && !loadedCatalogue) {
@@ -77,6 +68,10 @@
         if (hash === C.JP_SHA1 && loadedCatalogue) { loadedCatalogue = null; $('catName').textContent = ''; }     // the original ROM always opens with the catalogue the page comes with
         const used = TT.use(data, loadedCatalogue);       // the catalogue's checks: a ROM it doesn't describe stops here, saying what is wrong
         origRom = data;
+        C.setNames(TT.index);
+        $('romWarn').hidden = !used.warnings.length;
+        $('romWarn').textContent = used.warnings.length === 1 ? '1 thing to know' : used.warnings.length + ' things to know';
+        $('romWarn').onclick = () => ask('About this build', ['The original game reads past a few pictures into the next. Where a build changes the next one, it shows there too. That is no fault of the build.', ...used.warnings], null);
         rom = data.slice();      // what the view reads: replaced textures are written into this, never into origRom
         mod.importers = {};
         selRow = null; texFolder = null; replaceFor = null;      // a texture picked in another ROM is not this ROM's
@@ -118,7 +113,7 @@
         $('open').classList.add('hidden');
         buildModels();
         buildBosses();
-        for (const n of C.listNpcModels(rom)) models.push(Object.assign(n, { kind: 'npc', places: [...new Set(n.users.map(u => C.MAP_NAMES[u.map]))], animsAddr: n.md }));
+        for (const n of C.listNpcModels(rom)) models.push(Object.assign(n, { kind: 'npc', thing: n.users[0].thing, places: [...new Set(n.users.map(placeOf))], animsAddr: n.md }));
         buildMaps();
         lastOf = {}; modelSource = 'brian';
         chooseSource('brian');
@@ -129,25 +124,32 @@
     function buildModels() {
         // Brian's animation table: the word gBrianAnims holds (its link names gBrianModelAnims, in his model's block)
         models = [{ kind: 'brian', name: 'Brian', places: [], maps: [], ram: u32(C.table('gBrianAnims').rom) }];
-        const where = C.monsterLocations(rom), placeName = m => C.BATTLE_PLACES[m] || 'map ' + m;
-        const T = C.table('gMonsterSets'), MS = C.layouts().MonsterSet, base = monBase(), size = statsSize();
-        MONSTER_NAMES.forEach((names, set) => {
+        const where = C.monsterLocations(rom), T = C.table('gMonsterSets'), MS = C.layouts().MonsterSet, base = monBase(), size = statsSize();
+        for (const e of TT.index.all('monster').sort((a, b) => a.game.set - b.game.set || a.game.number - b.game.number)) {
+            const { set, number: id } = e.game;
+            if (set >= T.count) continue;
             const row = T.rom + set * MS.size, start = u32(row + MS.fileStart), end = u32(row + MS.fileEnd), table = u32(row + MS.anims), stats = u32(row + MS.baseStats);
-            const tableRom = table - base + start;
-            names.forEach((name, id) => {
-                models.push({
-                    kind: 'monster', name, id, set, start, end, stats, table, rec: stats + id * size,
-                    maps: where[set + '/' + id] || [],
-                    places: C.WALKTHROUGH.flat().filter(mp => (where[set + '/' + id] || []).includes(mp)).map(placeName),
-                    animsAddr: u32(tableRom + id * 4),
-                });
+            models.push({
+                kind: 'monster', thing: e, name: C.monsterName(set, id), id, set, start, end, stats, table, rec: stats + id * size,
+                maps: where[set + '/' + id] || [], places: TT.index.places(e), animsAddr: u32(table - base + start + id * 4),
             });
-        });
+        }
+    }
+    /** Where a person of a map's list stands, by the index; else the map. */
+    function placeOf(u) {
+        const p = u.thing && (u.thing.placed || []).find(p => p.room === u.map + '.' + u.room && p.row === u.index);
+        return (p && p.place) || C.mapName(u.map);
+    }
+    /** What a battle map is called, by the places the index gives for those met there. */
+    function battlePlace(map) {
+        const l = new Set();
+        for (const m of models) if (m.kind === 'monster') for (const p of m.thing.met_in || []) if (parseInt(p.room, 10) === map && p.place) l.add(p.place);
+        return l.size ? [...l].join(', ') : C.mapName(map);
     }
 
     function buildMaps() {
         for (const { maps } of C.MAP_STORY) {
-            for (const n of maps) models.push({ kind: 'map', name: C.MAP_NAMES[n], map: n, rooms: C.mapHeader(rom, n).rooms, places: [] });
+            for (const n of maps) models.push({ kind: 'map', thing: TT.index.numbered('map', n), name: C.mapName(n), map: n, rooms: C.mapHeader(rom, n).rooms, places: [] });
         }
     }
 
@@ -155,10 +157,10 @@
     function buildBosses() {
         const B = C.bosses(), L = C.layouts(), MB = L.MonsterBaseData, BF = L.bossFile, BP = L.BossPlacement;
         B.names.forEach((name, n) => {
-            const rec = B.base + n * MB.size, id = mem.s16(rec + MB.monsterID);
+            const rec = B.base + n * MB.size, id = mem.s16(rec + MB.monsterID), thing = TT.index.numbered('boss', n), map = mem.u16(B.placements + n * BP.size + BP.bossMap);
             models.push({
-                kind: 'boss', name, number: n, id, rec, start: mem.u32(B.files + n * BF.size + BF.fileStart), end: mem.u32(B.files + n * BF.size + BF.fileEnd),
-                animsAddr: mem.u32(B.tables + id * 4), places: [B.places[n]], map: mem.u16(B.placements + n * BP.size + BP.bossMap), room: mem.u16(B.placements + n * BP.size + BP.bossSubmap), maps: [],
+                kind: 'boss', thing, name, number: n, id, rec, start: mem.u32(B.files + n * BF.size + BF.fileStart), end: mem.u32(B.files + n * BF.size + BF.fileEnd),
+                animsAddr: mem.u32(B.tables + id * 4), places: [(thing && TT.index.places(thing)[0]) || C.mapName(map)], map, room: mem.u16(B.placements + n * BP.size + BP.bossSubmap), maps: [],
             });
         });
     }
@@ -173,7 +175,7 @@
     }
 
     function buildModelList() {
-        const box = $('models'), q = labelFilter.trim().toLowerCase();
+        const box = $('models'), q = labelFilter.trim();
         box.textContent = '';
         if (source === 'tex') { buildFolderList(box, q); return; }
         const row = m => {
@@ -182,18 +184,39 @@
             const label = document.createElement('span');
             label.textContent = m.name;
             const addr = document.createElement('em');
-            addr.textContent = m.kind === 'npc' ? C.MAP_NAMES[m.firstMap] : m.kind === 'map' ? m.rooms + (m.rooms === 1 ? ' room' : ' rooms') : m.kind === 'boss' ? m.places[0] : (m.kind === 'monster' ? m.animsAddr : m.ram).toString(16).toUpperCase();
+            addr.textContent = m.kind === 'npc' ? m.places[0] : m.kind === 'map' ? m.rooms + (m.rooms === 1 ? ' room' : ' rooms') : m.kind === 'boss' ? m.places[0] : (m.kind === 'monster' ? m.animsAddr : m.ram).toString(16).toUpperCase();
             d.append(label, addr);
             d.onclick = () => selectModel(m);
             box.append(d);
         };
+        const heading = text => { const h = document.createElement('div'); h.className = 'group'; h.textContent = text; box.append(h); };
+        if (q) {        // a search goes through everything, whatever list it is asked in: that list's own kind first
+            const kinds = [['brian', 'Brian'], ['monster', 'Monsters'], ['boss', 'Bosses'], ['npc', 'NPCs'], ['map', 'Maps']].sort((a, b) => (b[0] === source) - (a[0] === source));
+            for (const [kind, title] of kinds) {
+                const list = models.filter(m => m.kind === kind && EltaleIndex.matches(q, [m.name, ...m.places, ...(m.thing ? TT.index.words(m.thing) : []), ...(m.users || []).flatMap(u => [u.name, placeOf(u), C.mapName(u.map)])], m.thing ? TT.index.paths(m.thing) : []));
+                if (!list.length) continue;
+                heading(title);
+                list.forEach(row);
+            }
+            const n = foldersFor(q).reduce((s, f) => s + f.rows.length, 0);
+            if (n) {
+                heading('Textures');
+                const d = document.createElement('div'), label = document.createElement('span'), em = document.createElement('em');
+                d.className = 'row'; d.id = 'alsoTextures'; label.textContent = 'Show them in Textures'; em.textContent = n;
+                d.append(label, em);
+                d.onclick = () => { chooseTextures(q); };
+                box.append(d);
+            }
+            if (!box.children.length) { const p = document.createElement('p'); p.className = 'hint'; p.style.padding = '8px 12px'; p.textContent = 'Nothing has that name.'; box.append(p); }
+            return;
+        }
         if (source === 'npc') {     // by the area each is first met in, in story order
             C.MAP_STORY.forEach(({ area, maps }, i) => {
-                const list = models.filter(m => m.kind === 'npc' && maps.includes(m.firstMap) && (!q || m.name.toLowerCase().includes(q) || m.places.join().toLowerCase().includes(q)));
+                const list = models.filter(m => m.kind === 'npc' && maps.includes(m.firstMap));
                 if (!list.length) return;
                 const h = document.createElement('div');
                 h.className = 'group';
-                h.textContent = (i + 1) + '. ' + area;
+                h.textContent = (i + 1) + '. ' + C.mapName(area);
                 box.append(h);
                 list.forEach(row);
             });
@@ -201,25 +224,24 @@
         }
         if (source === 'map') {     // one heading per area, in story order
             C.MAP_STORY.forEach(({ area, maps }, i) => {
-                const list = maps.map(n => models.find(m => m.kind === 'map' && m.map === n)).filter(m => !q || m.name.toLowerCase().includes(q));
+                const list = maps.map(n => models.find(m => m.kind === 'map' && m.map === n));
                 if (!list.length) return;
                 const h = document.createElement('div');
                 h.className = 'group';
-                h.textContent = (i + 1) + '. ' + area;
+                h.textContent = (i + 1) + '. ' + C.mapName(area);
                 box.append(h);
                 list.forEach(row);
             });
             return;
         }
         if (source !== 'monster') {
-            models.filter(m => m.kind === source && (!q || m.name.toLowerCase().includes(q) || m.places.join().toLowerCase().includes(q))).forEach(row);
+            models.filter(m => m.kind === source).forEach(row);
             return;
         }
         // One heading per game area, in walkthrough order. A monster met in two areas is listed under both.
         C.WALKTHROUGH.forEach((maps, area) => {
-            const areaName = maps.map(mp => C.BATTLE_PLACES[mp]).join(', ');
-            const list = models.filter(m => m.kind === 'monster' && m.maps.some(mp => maps.includes(mp))
-                && (!q || m.name.toLowerCase().includes(q) || maps.some(mp => m.maps.includes(mp) && C.BATTLE_PLACES[mp].toLowerCase().includes(q))));
+            const areaName = [...new Set(maps.map(battlePlace))].join(', ');
+            const list = models.filter(m => m.kind === 'monster' && m.maps.some(mp => maps.includes(mp)));
             if (!list.length) return;
             const first = m => maps.findIndex(mp => m.maps.includes(mp));
             list.sort((a, b) => first(a) - first(b) || a.set - b.set || a.id - b.id);
@@ -235,12 +257,14 @@
     function selectModel(m) {
         chosen = m;
         lastOf[m.kind] = m;
+        source = m.kind;         // a search can lead to another kind than the list it was asked in
+        document.body.classList.remove('tex-mode');
         exportNote = '';
         selBone = -1; dlIso = null; roomIso = null;
         const isMap = m.kind === 'map';
         for (const b of $('leftTabs').children) b.classList.toggle('on', b.dataset.side === (isMap ? 'maps' : 'models'));
         if (activeTab === 'tex' || activeTab === 'edits') setTab(activeTab);
-        $('modelFilter').placeholder = isMap ? 'Filter maps' : 'Filter by name or place';
+        $('modelFilter').placeholder = 'Search everything by name or place';
         if (!isMap) { modelSource = m.kind; $('source').value = m.kind; }
         animQuery = ''; $('animFilter').value = '';
         resetTextures();
@@ -257,10 +281,11 @@
         } else if (mem !== mainMem) { mem = mainMem; rsp = mainRsp; }
         rsp.useLighting = $('tLight').classList.contains('on');
         if (m.kind === 'npc') {
-            // src/actors/npc_enemy.c: 0 idle, 1 walk, and the record's talk animation. Nothing is marked "not played": event overlays are outside the decomp's C.
-            animList = C.listAnims(mem, m.md, m.base, m.size).map((e, i) => ({
+            // The index's roles, and the talk animation that this map's record names. Nothing is marked "not played": scripted scenes play some.
+            const all = C.listAnims(mem, m.md, m.base, m.size), roles = TT.index.roles(m.thing, all);
+            animList = all.map((e, i) => ({
                 id: i, entryAddr: e.addr, count: e.count, frames: e.frames, rate: 1, rateNote: '',
-                note: [i === 0 ? 'idle' : i === 1 ? 'walk' : '', i && m.talkAnims.has(i) ? 'talk' : ''].filter(Boolean).join(', '),
+                note: roles.get(i) || (i && m.talkAnims.has(i) ? 'talking' : ''),
             }));
         } else if (m.kind === 'brian') {
             // gBrianAnims: the word naming his animation table (AnimEntry records); gBrianAnimRom: each animation's file in ROM
@@ -269,28 +294,22 @@
             for (let i = 0; i < files.count; i++) {
                 const f = files.rom + i * L.RomRange.size, start = u32(f + L.RomRange.start), end = u32(f + L.RomRange.end), a = table + i * L.AnimEntry.size;
                 const r = BRIAN_RATES[i] || { rate: 1 };
-                animList.push({ id: i, bankStart: start, bankEnd: end, entryAddr: a, count: mem.s16(a + L.AnimEntry.count), frames: mem.s16(a + L.AnimEntry.frames), note: BRIAN_ANIM_NOTES[i], rate: r.rate, rateNote: r.note });
+                animList.push({ id: i, bankStart: start, bankEnd: end, entryAddr: a, count: mem.s16(a + L.AnimEntry.count), frames: mem.s16(a + L.AnimEntry.frames), note: '', rate: r.rate, rateNote: r.note });
             }
+            const roles = TT.index.roles(TT.index.all('player')[0], animList);
+            for (const a of animList) a.note = roles.get(a.id) || '';
         } else {
             const isBoss = m.kind === 'boss', base = isBoss ? C.bosses().fileRam : monBase() & 0x1FFFFFFF;
             mem.map(base, rom.subarray(m.start, m.end), isBoss ? 'bossfile' : 'monsters');
-            const MB = C.layouts().MonsterBaseData, AI = C.layouts().EnemyAIOption;
+            const MB = C.layouts().MonsterBaseData;
             const rec = m.rec, hurt = mem.u16(rec + MB.hitAnim);
             m.scale = mem.f32(rec + MB.modelScale);
-            // src/actors/npc_enemy.c: 0 and 1 are set directly (idle, walk), hurt comes from the base record (hitAnim), and the rest from the
-            // monster's AI options (aiOptionCount of EnemyAIOption at aiOptions: anim, next_anim, recover_anim).
-            const roles = new Map([[0, 'idle'], [1, 'walk'], [hurt, 'hurt']]);
-            for (let i = 0, n = mem.u16(rec + MB.aiOptionCount), t = mem.u32(rec + MB.aiOptions); i < n; i++) {
-                [[AI.anim, 'attack'], [AI.next_anim, 'attack: hold'], [AI.recover_anim, 'attack: recover']].forEach(([o, role]) => {
-                    const v = mem.s16(t + i * AI.size + o);
-                    if (v >= 0 && !roles.has(v)) roles.set(v, role);
-                });
-            }
             const all = C.listAnims(mem, m.animsAddr, base, m.end - m.start);
+            const roles = TT.index.roles(m.thing, all);
             const fastFrames = new Set([all[1] && all[1].frames, all[hurt] && all[hurt].frames]);
             animList = all.map((e, i) => {
                 const role = roles.get(i);
-                const fast = !isBoss && (role === 'walk' || role === 'hurt');     // a boss battle plays them at 1
+                const fast = !isBoss && (i === 1 || i === hurt);     // its walk and its hit (src/actors/npc_enemy.c); a boss battle plays them at 1
                 // Nothing plays these, so the game gives them no rate. Most are the length of walk or hurt: 10 is a guess from that.
                 const guess = !isBoss && !role && fastFrames.has(e.frames);
                 return {
@@ -369,7 +388,7 @@
         for (const d of $('anims').children) d.classList.toggle('sel', +d.dataset.id === i);
         // Doors and entrances have no height of their own: they stand on the floor under them.
         const floorY = (x, z) => C.pollFloor(V.mem, V.room, 0, x, z);
-        const name = (m, r) => C.MAP_NAMES[m] + (C.mapHeader(rom, m).rooms > 1 ? ' room ' + r : '');
+        const name = (m, r) => C.mapName(m) + (C.mapHeader(rom, m).rooms > 1 ? ' room ' + r : '');
         const box = $('labels');
         box.textContent = '';
         V.labels = [];
@@ -381,7 +400,7 @@
             V.labels.push({ x, y: floorY(x, z), z, e });
         };
         for (const d of V.room.doors) {
-            const key = (d.flags & 0x10) ? ' (needs ' + (C.ITEM_NAMES[d.keyItem] || 'item ' + d.keyItem) + ')' : '';
+            const key = (d.flags & 0x10) ? ' (needs ' + C.itemName(d.keyItem) + ')' : '';
             add(d.x, d.z, '→ ' + name(d.destMap, d.destRoom) + key, 'door');
         }
         for (const e of V.room.entrances) add(e.x, e.z, 'entrance ' + e.i + ' (door 0x' + e.door.toString(16).toUpperCase() + ')', 'door in');
@@ -396,7 +415,7 @@
         const add = (k, v) => { const t = document.createElement('dt'); t.textContent = k; const d = document.createElement('dd'); d.textContent = v; p.append(t, d); };
         const left = out.groups.other;
         const flames = (left['11'] || 0) + (left['12'] || 0), spin = left['82'] || 0, emit = left['81'] || 0;
-        add('Map', h.map + ' ' + C.MAP_NAMES[h.map]);
+        add('Map', h.map + ' ' + C.mapName(h.map));
         add('Room', R.index);
         add('ROM block', hex(h.romStart) + '-' + hex(h.romEnd));
         add('RAM', hex(h.ram));
@@ -481,7 +500,7 @@
         const tex = new Set();
         for (const b of all) if (b.material.tex0) tex.add(b.material.tex0.data.hash);
         const shown = roomIso ? (roomIso.actor ? 1 : 0) : showActors ? V.actors.length : 0;
-        $('status').textContent = (exportNote ? exportNote + ' · ' : '') + C.MAP_NAMES[V.h.map] + ' · room ' + V.room.index + ' · ' + V.room.instances.length + ' objects · ' + shown + (shown === 1 ? ' actor · ' : ' actors · ') + (V.out.triCount + V.propRsp.triCount + V.actorRsp.triCount) + ' triangles · ' + tex.size + ' textures' + (roomIso ? ' · showing one' : '');
+        $('status').textContent = (exportNote ? exportNote + ' · ' : '') + C.mapName(V.h.map) + ' · room ' + V.room.index + ' · ' + V.room.instances.length + ' objects · ' + shown + (shown === 1 ? ' actor · ' : ' actors · ') + (V.out.triCount + V.propRsp.triCount + V.actorRsp.triCount) + ' triangles · ' + tex.size + ' textures' + (roomIso ? ' · showing one' : '');
     }
 
     /** Fly the camera (the same keys as MARO's viewer): along the ground, whichever way it looks. */
@@ -682,30 +701,35 @@
         box.append(list);
     }
 
+    const FORMAT = ['RGBA', 'YUV', 'CI', 'IA', 'I'];
     // ---- textures of what is on screen. A model's come from all of its lists at once; a room's from what it draws.
-    function resetTextures() { seenTex = new Map(); selTex = null; selRow = null; $('texPreview').textContent = ''; $('texGrid').textContent = ''; $('texNote').textContent = ''; }
+    function resetTextures() { seenTex = new Map(); primUse = new Map(); selTex = null; selRow = null; $('texPreview').textContent = ''; $('texGrid').textContent = ''; $('texNote').textContent = ''; }
 
     function noteTextures(batches, memory) {
         let grew = false;
         for (const b of batches) {
-            for (const t of [b.material.tex0, b.material.tex1]) {
+            const m = b.material, q = m.two ? [m.combine.c0, m.combine.c1] : [m.combine.c0], prim = m.prim.slice(0, 3);
+            // the display list command that holds the colour this is multiplied by, and all that it colours here
+            const at = m.primAddr !== null && q.some(c => [c.a, c.b, c.c, c.d].includes('PRIM')) ? memory.romOffset(m.primAddr, rom) : -1;
+            if (at >= 0 && !primUse.has(at)) primUse.set(at, { pictures: new Set(), bare: false });
+            if (at >= 0 && !m.tex0) primUse.get(at).bare = true;
+            for (const t of [m.tex0, m.tex1]) {
                 if (!t) continue;
-                const rom_ = t.src ? memory.romOffset(t.src, rom) : -1, pal = t.palSrc ? memory.romOffset(t.palSrc, rom) : -1, key = rom_ + '|' + (t.fmt === 2 ? pal : -1);
+                // one place can be drawn in several formats, each a picture of its own to look at and with a file of its own
+                const rom_ = t.src ? memory.romOffset(t.src, rom) : -1, pal = t.palSrc ? memory.romOffset(t.palSrc, rom) : -1, key = [rom_, t.fmt === 2 ? pal : -1, t.fmt, t.siz].join('|');
                 let e = seenTex.get(key);
                 if (!e) {
-                    e = { tex: t, rom: rom_, pal, row: rom_ >= 0 ? TT.findRow(rom_, t.fmt === 2 ? pal : null) : null, tints: new Map() };
+                    const img = ModelExport.tileImage(t), row = rom_ >= 0 ? TT.findRow(rom_, t.fmt === 2 ? pal : null, FORMAT[t.fmt], 4 << t.siz, img.w, img.h) : null;
+                    e = { tex: t, rom: rom_, pal, row, others: row || rom_ < 0 ? [] : TT.filesAt(rom_), tints: new Map() };
                     seenTex.set(key, e);
                     grew = true;
                 }
-                // The colours the game multiplies this texture by, each with the display list commands that hold it: one grey texture can draw in several.
-                const m = b.material, q = m.two ? [m.combine.c0, m.combine.c1] : [m.combine.c0], prim = m.prim.slice(0, 3);
-                if ((t.fmt === 3 || t.fmt === 4 || prim.some(v => v !== 255)) && q.some(c => [c.a, c.b, c.c, c.d].includes('PRIM')) && m.primAddr !== null) {
-                    const at = memory.romOffset(m.primAddr, rom);
-                    if (at >= 0) {
-                        const k = prim.join();
-                        if (!e.tints.has(k)) { e.tints.set(k, new Set()); grew = true; }
-                        e.tints.get(k).add(at);
-                    }
+                if (at >= 0) primUse.get(at).pictures.add(key);
+                // The colours the game multiplies this texture by, each with the commands that hold it: one grey texture can draw in several.
+                if (at >= 0 && (t.fmt === 3 || t.fmt === 4 || prim.some(v => v !== 255))) {
+                    const k = prim.join();
+                    if (!e.tints.has(k)) { e.tints.set(k, new Set()); grew = true; }
+                    e.tints.get(k).add(at);
                 }
             }
         }
@@ -730,7 +754,6 @@
         noteTextures(R.batches, mem);
     }
 
-    const FORMAT = ['RGBA', 'YUV', 'CI', 'IA', 'I'];
     window.eltaleSeen = () => [...seenTex.values()].map(e => { const img = ModelExport.tileImage(e.tex); return { rom: e.rom, pal: e.tex.fmt === 2 ? e.pal : -1, fmt: FORMAT[e.tex.fmt], siz: 4 << e.tex.siz, w: img.w, h: img.h, file: e.row && e.row.file }; });     // for the tests
     const stemOf = () => (source === 'tex' ? (texFolder || 'textures').replaceAll('/', '_') : fileStem());
     const say = t => { exportNote = t; $('texNote').textContent = t; $('status').textContent = t; };
@@ -790,17 +813,25 @@
             add('ROM', hex(R.rom));
             if (R.pal !== null) add('Palette ROM', hex(R.pal));
             if (R.ram) add('RAM', hex(R.ram));
-            add('Folder', R.folder);
             add('File', R.file);
-            if (R.users) add('Used by', R.users);
+            const src = R.asset && TT.index.file(R.asset), owners = R.asset ? TT.index.owners(R.asset) : [];
+            if (src) add('In the source', src.path);
+            if (owners.length) add('Belongs to', owners.length > 1 ? owners.length + ': ' + EltaleIndex.listed(owners.map(EltaleIndex.label), 8) : EltaleIndex.label(owners[0]));
+            else if (R.users) add('Read by', R.users);
             if (R.note) add('Note', R.note);
         } else {
             const img = ModelExport.tileImage(e.tex);
             add('Size', img.w + ' × ' + img.h);
             add('Format', FORMAT[e.tex.fmt] + (4 << e.tex.siz));
             add('ROM', e.rom >= 0 ? hex(e.rom) : 'not from the ROM file');
+            if (e.others && e.others.length) add('Note', 'No file shows it as it is drawn here. Its bytes are also those of ' + EltaleIndex.listed(e.others.map(t => t.file)) + ': see Textures.');
         }
         box.append(info);
+        if (R) {
+            const far = wholeReach(R);
+            for (const line of far.lines) { const p = document.createElement('p'); p.className = 'hint reach'; p.textContent = line; box.append(p); }
+            box.append(...allNames(far.everyone));
+        }
         const row = document.createElement('div');
         row.className = 'btnrow';
         const btn = (label, fn, off, title) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; b.disabled = !!off; if (title) b.title = title; row.append(b); return b; };
@@ -821,45 +852,141 @@
     }
 
     const toHex = rgb => '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
+    const span = t => Array.from({ length: TT.rowBytes(t) * t.h }, (_, i) => t.rom + i);
+    /** What a change anywhere in this picture could reach beyond it, in words. */
+    const wholeReach = t => TT.index.consequences(TT.index.reach(span(t)), t.asset);
+
+    /** The whole lists behind "and 103 more", each folded up. */
+    function allNames(everyone) {
+        return everyone.map(({ title, names }) => {
+            const d = document.createElement('details'), s = document.createElement('summary'), p = document.createElement('p');
+            d.className = 'everyone'; s.textContent = title; p.textContent = names.join(', ');
+            d.append(s, p);
+            return d;
+        });
+    }
+
+    let asking = null;          // the open question's answer
+    /** Whether a question is open: nothing new is begun over it, or what it is about would be lost. */
+    const busy = () => { if (!asking) return false; say('Answer the question on the page first.'); return true; };
+
+    /** A question in the page, before anything is done: true if the person goes on. Without `go`, only something to read. */
+    function ask(title, lines, go, everyone = []) {
+        return new Promise(done => {
+            const box = $('ask'), list = $('askLines');
+            $('askTitle').textContent = title;
+            list.textContent = '';
+            for (const l of lines) { const li = document.createElement('li'); li.textContent = l; list.append(li); }
+            $('askNames').replaceChildren(...allNames(everyone));
+            $('askGo').hidden = !go; $('askGo').textContent = go || '';
+            $('askNo').textContent = go ? 'Cancel' : 'Close';
+            if (asking) asking(false);
+            const end = yes => { box.hidden = true; asking = null; removeEventListener('keydown', key, true); done(yes); };
+            // the keys stay in the question: no other button, no flying behind it
+            const key = e => {
+                e.stopPropagation();
+                if (e.key === 'Escape') { e.preventDefault(); end(false); return; }
+                if (e.key !== 'Tab') return;
+                const all = [...box.querySelectorAll('button:not([hidden]), summary')], i = all.indexOf(document.activeElement);
+                e.preventDefault();
+                all[(i + (e.shiftKey ? all.length - 1 : 1)) % all.length].focus();
+            };
+            asking = end;
+            addEventListener('keydown', key, true);
+            $('askGo').onclick = () => end(true);
+            $('askNo').onclick = () => end(false);
+            box.onclick = e => { if (e.target === box) end(false); };
+            box.hidden = false;
+            box.firstElementChild.scrollTop = 0;
+            $('askNo').focus({ preventScroll: true });
+        });
+    }
+
+    /** What a colour reaches: everybody its list belongs to, and what else it colours on this model or in this room. */
+    function colourReach(found, places) {
+        const owners = new Map(), pictures = new Set(), lines = [];
+        for (const f of found) for (const e of TT.index.owners(f.list.id)) owners.set(EltaleIndex.keyOf(e), e);
+        let bare = false;
+        for (const p of places) { const u = primUse.get(p); if (u) { for (const k of u.pictures) pictures.add(k); bare = bare || u.bare; } }
+        if (owners.size > 1) lines.push(`It is shared by ${owners.size}: ${EltaleIndex.listed([...owners.values()].map(EltaleIndex.label))}. All of them change.`);
+        const also = [pictures.size > 1 ? `${pictures.size - 1} other picture${pictures.size > 2 ? 's' : ''}` : '', bare ? 'surfaces without a picture' : ''].filter(Boolean);
+        if (also.length) lines.push(`Here it also colours ${also.join(' and ')}.`);
+        const names = [...owners.values()].map(EltaleIndex.label);
+        return { lines, everyone: names.length > 4 ? [{ title: `All ${names.length} that share it`, names }] : [] };
+    }
+
     function tintRow(key, places) {
         const row = document.createElement('div'), pick = document.createElement('input'), label = document.createElement('span'), rgb = key.split(',').map(Number);
-        const list = [...places], changed = list.filter(o => mod.tints[o.toString(16)]);
+        const all = [...places], list = all.map(p => TT.colours.find(p)).filter(Boolean), changed = list.filter(f => mod.colours.has(f.key)), { lines: reach, everyone } = colourReach(list, all);
         row.className = 'tintrow' + (changed.length ? ' changed' : '');
         pick.type = 'color';
         pick.value = toHex(rgb);
-        pick.title = 'The colour the game multiplies this texture by';
+        // one that stands in no list the decompilation holds has no name to change it by
+        pick.disabled = list.length < all.length;
+        pick.title = pick.disabled ? 'The decompilation\u2019s index does not say where this colour stands in this ROM, so it can\u2019t be changed here' : 'The colour the game multiplies this texture by';
         label.textContent = rgb.join(', ') + (changed.length ? ' (changed)' : '');
         pick.onchange = async () => {
-            const v = parseInt(pick.value.slice(1), 16);
-            for (const o of list) mod.tints[o.toString(16)] = [v >> 16 & 255, v >> 8 & 255, v & 255];
-            await saveTints();
+            const v = parseInt(pick.value.slice(1), 16), to = [v >> 16 & 255, v >> 8 & 255, v & 255];
+            if (busy()) { pick.value = toHex(rgb); return; }
+            if (mod.locked) { pick.value = toHex(rgb); await ask('Colours can\u2019t be changed now', [mod.locked + '.'], null); return; }
+            if (reach.length && !await ask('Change this colour?', reach, 'Change it', everyone)) { pick.value = toHex(rgb); return; }
+            for (const f of list) {
+                const was = TT.colours.place(f.key).now;
+                if (EltaleColours.same(was, to)) mod.colours.delete(f.key); else mod.colours.set(f.key, { was, to });
+            }
+            await saveColours();
         };
         row.append(pick, label);
         if (changed.length) {
             const undo = document.createElement('button');
             undo.textContent = 'Undo';
-            undo.onclick = async () => { for (const o of list) delete mod.tints[o.toString(16)]; await saveTints(); };
+            undo.onclick = async () => { for (const f of list) mod.colours.delete(f.key); await saveColours(); };
             row.append(undo);
         }
+        for (const line of reach) { const p = document.createElement('p'); p.className = 'hint reach'; p.textContent = line; row.append(p); }
+        row.append(...allNames(everyone));
         return row;
     }
-    async function saveTints() {
-        await work.setTints(mod.tints);
+    async function saveColours() {
+        if (mod.old) await work.keepOldTints(mod.raw);      // the form before 2.5.0: the file as it was stays beside the new one
+        if (mod.locked) return;             // a file that can't be read is not written over
+        await work.setTints(EltaleColours.Colours.write(mod.colours, new Map([...mod.unread, ...mod.older])));
         await refreshEdits();
     }
 
-    function buildFolderList(box, q) {
-        const folders = new Map();
+    /** Colours this browser kept go into the folder once one is chosen: the folder's own count where both name one, and a file that can't be read is left alone. */
+    async function takeBrowserColours() {
+        const mine = await work.browserTints().catch(() => null);
+        if (!mine) return;
+        const a = TT.colours.read(mine);
+        if (a.colours.size + a.unread.size + a.older.size) {
+            const theirs = await work.getTints(), b = TT.colours.read(theirs);
+            if (b.locked) return;
+            if (b.old) await work.keepOldTints(theirs);
+            await work.setTints(TT.colours.combine(mine, theirs));
+        }
+        await work.dropBrowserTints();
+    }
+
+    /** The folders a search finds, by name: by folder, file, offset, name or whom they belong to. What lives in a thing's own folder is found by the thing. */
+    function foldersFor(q) {
+        const folders = new Map(), things = q ? TT.index.things.filter(e => e.folder && EltaleIndex.matches(q, [EltaleIndex.label(e), e.name && e.name.ja, e.game && e.game.constant])).map(e => e.folder.replace(/^assets\//, '')) : [];
         for (const t of TT.records) {
-            if (!folders.has(t.folder)) folders.set(t.folder, { rows: [], hit: false });
+            if (!folders.has(t.folder)) folders.set(t.folder, { name: t.folder, rows: [], hit: !q || things.includes(t.folder) || EltaleIndex.matches(q, [], [t.folder]) });
             const f = folders.get(t.folder);
             f.rows.push(t);
-            if (!q || t.folder.toLowerCase().includes(q) || t.file.toLowerCase().includes(q) || t.users.toLowerCase().includes(q)) f.hit = true;
+            if (!f.hit && EltaleIndex.matches(q, [t.file, t.name, t.users, /\d/.test(q) && t.asset], [t.folder])) f.hit = true;
         }
+        return [...folders.values()].filter(f => f.hit).sort((a, b) => (a.name < b.name ? -1 : 1));
+    }
+
+    function buildFolderList(box, q) {
         let head = null;
-        for (const [name, f] of folders) {
-            if (!f.hit) continue;
-            const top = name.split('/')[0];
+        const found = foldersFor(q);
+        if (!found.length) { const p = document.createElement('p'); p.className = 'hint'; p.style.padding = '8px 12px'; p.textContent = 'Nothing has that name.'; box.append(p); }
+        for (const f of found) {
+            const name = f.name;
+            const top = name.split('/').slice(0, 2).join('/');
             if (top !== head) {
                 head = top;
                 const h = document.createElement('div');
@@ -870,7 +997,7 @@
             const d = document.createElement('div');
             d.className = 'row' + (name === texFolder ? ' sel' : '');
             const label = document.createElement('span');
-            label.textContent = name.includes('/') ? name.slice(top.length + 1) : name;
+            label.textContent = name.length > top.length ? name.slice(top.length + 1) : name.split('/').pop();
             const n = document.createElement('em');
             n.textContent = f.rows.length;
             d.append(label, n);
@@ -879,19 +1006,20 @@
         }
     }
 
-    function chooseTextures() {
+    function chooseTextures(query = '') {
         source = 'tex';
         model = null; mapView = null; chosen = null;
         $('labels').textContent = '';
         document.body.classList.remove('map-mode');
         document.body.classList.add('tex-mode');
         for (const b of $('leftTabs').children) b.classList.toggle('on', b.dataset.side === 'textures');
-        $('modelFilter').placeholder = 'Filter by folder, file, offset or user';
-        $('modelFilter').value = ''; labelFilter = '';
+        $('modelFilter').placeholder = 'Search by name, folder, file or offset';
+        $('modelFilter').value = query; labelFilter = query;
         $('listTitle').textContent = 'Textures';
         animQuery = ''; $('animFilter').value = '';
         if (activeTab !== 'edits') setTab('tex');
-        openFolder(texFolder || TT.records[0].folder);
+        const found = foldersFor(query);
+        openFolder(!query && texFolder ? texFolder : found.length ? found[0].name : TT.records[0].folder);
     }
 
     function openFolder(name) {
@@ -941,10 +1069,17 @@
     };
 
     async function replaceTexture(row, bytes, label) {
+        if (busy()) return;
         let img;
         try { img = await TT.readPng(bytes); }
         catch (e) { say(label + ': ' + e.message + '. Nothing changed.'); return; }
         if (img.w !== row.w || img.h !== row.h) { say(`${label} is ${img.w} × ${img.h}; this texture must stay ${row.w} × ${row.h}. Nothing changed.`); return; }
+        // what it really changes, before it does: who else shows this picture, and which others share its bytes
+        const r = await importer().run([{ path: row.file, bytes }]);
+        if (r.rom) {
+            const { lines, ask: first, everyone } = TT.index.consequences(TT.index.reach([...r.writes].filter(([k, [, v]]) => v !== origRom[k]).map(([k]) => k)), row.asset);
+            if (first && !await ask('Replace ' + row.file + '?', lines, 'Replace it', everyone)) { say('Nothing changed.'); return; }
+        }
         await work.put(row.file, bytes);
         await refreshEdits();
         say('Replaced ' + row.file);
@@ -964,9 +1099,12 @@
     async function refreshEdits() {
         if (!rom) return;
         mod.files = await work.list();
-        mod.tints = await work.getTints();
-        mod.stamps = mod.files.map(f => f.path + '=' + f.stamp).sort().join() + JSON.stringify(mod.tints);
-        mod.result = mod.files.length || Object.keys(mod.tints).length ? await importer().run(mod.files, mod.tints) : null;
+        if (work.dir) await takeBrowserColours();
+        mod.raw = await work.getTints();
+        const read = TT.colours.read(mod.raw);
+        mod.colours = read.colours; mod.unread = read.unread; mod.older = read.older; mod.old = read.old; mod.locked = read.locked || '';
+        mod.stamps = mod.files.map(f => f.path + '=' + f.stamp).sort().join() + JSON.stringify(mod.raw);
+        mod.result = mod.files.length || mod.colours.size || read.refused.length ? await importer().run(mod.files, mod.raw) : null;
         mod.edited = new Set();
         for (const f of mod.files) {
             try { mod.edited.add(importer().record(f.path.slice(f.path.lastIndexOf('/') + 1))); } catch (e) { /* listed as refused */ }
@@ -1006,9 +1144,9 @@
     }
 
     function updateEdits() {
-        const tintKeys = Object.keys(mod.tints), n = mod.files.length + tintKeys.length, r = mod.result, stopped = !!(r && r.refused && r.refused.length);
+        const n = mod.files.length + mod.colours.size + mod.unread.size + (mod.locked ? 1 : 0), r = mod.result, stopped = !!(r && r.refused && r.refused.length);
         $('tabEdits').textContent = n ? 'Edits (' + n + ')' : 'Edits';
-        for (const id of ['buildTop', 'buildRom']) $(id).disabled = !n || stopped;
+        for (const id of ['buildTop', 'buildRom', 'saveSource']) $(id).disabled = !n || stopped;
         $('buildTop').textContent = n ? 'Build ROM (' + n + ')' : 'Build ROM';
         $('saveReport').disabled = !(r && r.lines);
         $('workInfo').textContent = work.dir ? 'Using “' + work.label + '”. Replaced textures are in its import folder; you can edit them there. Exports go in export, new ROMs in build.'
@@ -1033,14 +1171,22 @@
             if (t) d.onclick = () => { chooseTextures(); openFolder(t.folder); selectRow(t); };
             list.append(d);
         }
-        for (const o of tintKeys.sort()) {
-            const d = document.createElement('div'), s = document.createElement('span'), x = document.createElement('button');
-            s.textContent = 'colour at 0x' + o.toUpperCase() + ': ' + mod.tints[o].join(', ');
-            x.textContent = '×'; x.title = 'Take this one out';
-            x.onclick = async ev => { ev.stopPropagation(); delete mod.tints[o]; await saveTints(); };
-            d.append(s, x);
+        const colourLine = (text, title, drop) => {
+            const d = document.createElement('div'), s = document.createElement('span'), b = document.createElement('button');
+            s.textContent = text; s.title = title;
+            b.textContent = '×'; b.title = 'Take this one out';
+            b.onclick = async ev => { ev.stopPropagation(); drop(); await saveColours(); };
+            d.append(s, b);
             list.append(d);
+        };
+        for (const [k, c] of [...mod.colours].sort(([a], [b]) => (a < b ? -1 : 1))) {
+            const f = TT.index.file(k.split(':')[0]), path = f ? TT.colours.name(f) : k;
+            colourLine(`colour ${+k.split(':')[1] + 1} of ${path.split('/').slice(-2).join('/').replace('.gfx.inc.c', '')}: ${c.to.join(', ')}`, `${path}, was ${c.was.join(', ')}`, () => mod.colours.delete(k));
         }
+        for (const [k, v] of mod.older) colourLine(`an older colour, not used: ${k}`, `${JSON.stringify(v)}: the same place has a newer one`, () => mod.older.delete(k));
+        for (const [k, v] of mod.unread) colourLine(`a colour this ROM has no place for: ${k}`, JSON.stringify(v), () => mod.unread.delete(k));
+        const far = r && r.done ? r.done.filter(d => TT.index.consequences(TT.index.reach(d.keys), d.t.asset).ask).length : 0;
+        if (far) { const p = document.createElement('p'); p.className = 'hint reach'; p.id = 'farNote'; p.textContent = `${far} of these reach${far === 1 ? 'es' : ''} more than the one picture or person: the report below says whom.`; list.append(p); }
         if (!n) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'None yet. Pick a texture in the Textures tab and press Replace, or drop a PNG on it.'; list.append(p); }
         $('editNote').textContent = stopped ? 'A ROM can\u2019t be built until these are fixed:\n' + r.refused.join('\n') : '';
         $('report').textContent = r && r.lines ? r.lines.join('\n') : '';
@@ -1076,15 +1222,17 @@
         }
     }
 
+    const some = far => (far.length > 12 ? [...far.slice(0, 12), `and ${far.length - 12} more, each in the report once they are in`] : far);
     /** Edited files by the names Export gave them: a folder, a zip, or a few PNGs. Only real changes are kept. */
     async function addFiles(files) {
+        if (busy()) return;
         const all = [];
         for (const f of files) {
             if (f.path.toLowerCase().endsWith('.zip')) {
                 try { all.push(...await TT.readZip(f.bytes)); } catch (e) { say(f.path + ': ' + e.message); return; }
             } else all.push(f);
         }
-        const bad = [];
+        const bad = [], good = [], far = [];
         let kept = 0, same = 0;
         for (const f of all) {
             const parts = f.path.replaceAll('\\', '/').split('/'), name = parts[parts.length - 1];
@@ -1092,21 +1240,27 @@
             try {
                 const row = importer().record(name), img = await TT.readPng(f.bytes), { changes, info } = importer().encode(row, img);
                 if (!changes.size && !Object.keys(info).length) { same++; continue; }
-                await work.put(row.file, f.bytes);
-                kept++;
+                if (good.some(([r]) => r === row)) { bad.push(name + ': another of these files is for the same texture, and only one can be used'); continue; }
+                good.push([row, f.bytes]);
+                const c = TT.index.consequences(TT.index.reach(importer().targets(row, changes).keys()), row.asset);
+                if (c.ask) far.push(row.file + ': ' + c.lines.join(' '));
             } catch (e) { bad.push(name + ': ' + e.message); }
         }
+        if (far.length && !await ask(`${far.length} of these ${good.length} change more than the one picture or person`, some(far), 'Add them all')) { say('Nothing added.'); return; }
+        for (const [row, bytes] of good) { await work.put(row.file, bytes); kept++; }
         await refreshEdits();
         say('Added ' + kept + (kept === 1 ? ' texture' : ' textures') + (same ? ', ' + same + ' unchanged left out' : '') + (bad.length ? ', ' + bad.length + ' refused' : '') + '.');
         $('editNote').textContent = bad.length ? 'Not added:\n' + bad.slice(0, 40).join('\n') + (bad.length > 40 ? '\n…and ' + (bad.length - 40) + ' more' : '') : $('editNote').textContent;
         setTab('edits');
     }
 
+    const romStem = () => ($('romStem').value.trim().replace(/\.z64$/i, '').replace(/[\\/:*?"<>|]/g, '_')) || 'my_mod';
     async function buildRom() {
         await refreshEdits();
         const r = mod.result;
+        if (r && r.none) { setTab('edits'); say('These edits change nothing: the ROM has them already.'); return; }
         if (!r || !r.rom) { setTab('edits'); return; }
-        const stem = ($('romStem').value.trim().replace(/\.z64$/i, '').replace(/[\\/:*?"<>|]/g, '_')) || 'my_mod', text = r.lines.join('\n') + '\n';
+        const stem = romStem(), text = r.lines.join('\n') + '\n';
         if (work.dir) {
             await work.writeOut('build/' + stem + '.z64', r.rom);
             await work.writeOut('build/' + stem + '.z64.report.txt', new TextEncoder().encode(text));
@@ -1116,6 +1270,22 @@
             say('Built ' + stem + '.z64');
         }
         setTab('edits');
+    }
+
+    /** The edits in the form that the decompilation's source keeps: for python/apply_to_source.py. */
+    async function saveForSource() {
+        await refreshEdits();
+        const r = mod.result;
+        if (r && r.none) { setTab('edits'); say('These edits change nothing: the ROM has them already.'); return; }
+        if (!r || !r.rom) { setTab('edits'); return; }
+        const s = await SourceEdits.collect(TT, origRom, r, $('version').textContent), n = s.pictures.length, c = s.colours.length;
+        const what = [n ? `${n} picture${n > 1 ? 's' : ''}` : '', c ? `${c} colour${c > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and '), left = s.left.map(l => `${l.what}: ${l.why}.`);
+        setTab('edits');
+        if (!n && !c) { await ask('Nothing here can go into the source', left.length ? left : ['These edits change nothing.'], null); return; }
+        if (left.length && !await ask(`${what} can go into the source. These can\u2019t:`, left, 'Save the rest')) { say('Nothing saved.'); return; }
+        const name = romStem() + '_for_the_source.zip', zip = ModelExport.makeZip(s.files);
+        if (work.dir) { await work.writeOut('source/' + name, zip); say(`Saved ${what} as ${work.label}/source/${name}. Its READ ME says how to put them into your clone.`); }
+        else { save(zip, name, 'application/zip'); say(`Saved ${what} as ${name}. Its READ ME says how to put them into your clone.`); }
     }
 
     // ---- camera (a right-handed y-up world, as the game's)
@@ -1312,7 +1482,8 @@
                 for (const c of batch) out.push(...await walk(c, prefix + en.name + '/'));
             }
         };
-        Promise.all(entries.map(en => walk(en, ''))).then(l => addFiles(l.flat())).catch(err => say('That did not work: ' + err.message));
+        const read = entries.some(en => en.isDirectory) ? Promise.all(entries.map(en => walk(en, ''))).then(l => l.flat()) : asFiles(files);
+        read.then(addFiles).catch(err => say('That did not work: ' + err.message));
     });
 
     const toggle = (id, fn) => { $(id).onclick = () => { const on = $(id).classList.toggle('on'); fn(on); }; };
@@ -1368,10 +1539,20 @@
     $('addFolderInput').onchange = async e => addFiles(await asFiles(e.target.files)).catch(fail);
     $('buildRom').onclick = () => buildRom().catch(fail);
     $('buildTop').onclick = () => buildRom().catch(fail);
+    $('saveSource').onclick = () => saveForSource().catch(fail);
     $('saveReport').onclick = () => { if (mod.result && mod.result.lines) save(new TextEncoder().encode(mod.result.lines.join('\n') + '\n'), ($('romStem').value.trim() || 'my_mod') + '.z64.report.txt', 'text/plain'); };
-    for (const id of ['optPreview', 'optStrict', 'optCopies']) $(id).onchange = () => refreshEdits().catch(fail);
-    $('workChoose').onclick = () => chooseFolder().catch(e => { if (e.name !== 'AbortError') fail(e); });
-    $('workReconnect').onclick = async () => { await work.reconnect(); await refreshEdits(); };
+    for (const id of ['optPreview', 'optStrict']) $(id).onchange = () => refreshEdits().catch(fail);
+    $('optCopies').onchange = async () => {
+        // with edits in already, the tick itself reaches further: the same question, for those that have copies
+        if ($('optCopies').checked && origRom && mod.files.length) {
+            const r = await importer().run(mod.files, {}), far = (r.done || []).filter(d => d.keys.length > d.changes.size).map(d => [d, TT.index.consequences(TT.index.reach(d.keys), d.t.asset)]).filter(([, c]) => c.ask).map(([d, c]) => d.f + ': ' + c.lines.join(' '));
+            if (far.length && !await ask('Change the identical copies too?', some(far), 'Change them too')) $('optCopies').checked = false;
+        }
+        await refreshEdits();
+    };
+    const aside = () => { if (work.aside && work.aside.length) { say(`The folder had other pictures under ${work.aside.length} of the names this browser kept. The folder\u2019s count; the browser\u2019s are in from_the_browser.`); work.aside = []; } };
+    $('workChoose').onclick = () => chooseFolder().then(aside).catch(e => { if (e.name !== 'AbortError') fail(e); });
+    $('workReconnect').onclick = async () => { await work.reconnect(); await refreshEdits(); aside(); };
     $('workLeave').onclick = async () => { await work.leaveFolder(); await refreshEdits(); };
     addEventListener('focus', async () => {      // edited in an image editor meanwhile?
         if (!rom || !work.dir) return;
@@ -1512,7 +1693,7 @@
     function exportGlb() {
         if (mapView) {
             const V = mapView, markers = V.labels.map(L => ({ name: L.e.textContent, x: L.x, y: L.y, z: L.z }));
-            return [ModelExport.roomToGlb(`${C.MAP_NAMES[V.h.map]} room ${V.room.index}`, captureRoom(), markers), fileStem() + '.glb', 'model/gltf-binary'];
+            return [ModelExport.roomToGlb(`${C.mapName(V.h.map)} room ${V.room.index}`, captureRoom(), markers), fileStem() + '.glb', 'model/gltf-binary'];
         }
         return [ModelExport.modelToGlb(modelForExport()), fileStem() + '.glb', 'model/gltf-binary'];
     }
