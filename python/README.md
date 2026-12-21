@@ -103,7 +103,7 @@ Some tips:
   includes the folders of every older version, like `monsters/4_normoon`, so a mod you've already started still builds the
   same.
 - **Mods made with earlier versions still work.** A mod made with 2.4.0 or later builds the same ROM, byte for byte. Before
-  2.4.0, 102 textures with see-through parts were exported opaque, and some files have been renamed: the main README's
+  2.4.0, 93 textures with see-through parts were exported opaque, and some files have been renamed: the main README's
   [Mods made with earlier versions](../README.md#mods-made-with-earlier-versions) explains what to check.
 - **Correct anything it refuses, then run it again.** One unusable file stops the build and nothing is written, so an edit
   can't go missing without your noticing. The message lists every problem at once.

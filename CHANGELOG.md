@@ -11,13 +11,13 @@ change affects before you make it, and move your edits into the decompilation's 
   the one character or picture you're working on, the page lists everything it affects and asks you to confirm first.
 - **Save for the decompilation** saves your textures and colours as a zip, and `python/apply_to_source.py` puts them into
   your clone of the decompilation. It checks every file first and never overwrites other work of yours. If everything could
-  be moved and the clone held nothing else, it then builds the same ROM as the tool.
+  be moved, and the clone held nothing but what the ROM you had open held, it then builds the same ROM as the tool.
 - **One search** covers every character, monster, map and texture, in English or Japanese.
 - **Colours on a ROM you built** from the decompilation can be changed and built, as on the original ROM.
 
 **Fixed**
 - On 106 models, a texture was offered in a different format from the one the model draws. 105 characters were offered the
-  small grey strip that most of them share as a colour (RGBA16) file, and an edit saved through it also changed the 24 bytes
+  small grey strip that most of them share as a colour (RGBA16) file, and an edit saved through it could also change the 24 bytes
   stored after the strip, part of another shared texture. A model now always offers the file in the format it draws. The README's
   [Mods made with earlier versions](README.md#mods-made-with-earlier-versions) says which edits to check.
 - A ROM you built opens again after you change a texture that the original game reads past into.
@@ -46,12 +46,12 @@ change affects before you make it, and move your edits into the decompilation's 
 - The page's wording was revised throughout. Renamed: **Catalogue** is now **Open catalogue**, **Stop on new colours** is
   **Refuse colours not in the palette** (the command line's `--strict`), the **Source** list is **Show**, and the tabs
   **Properties** and **DLs** are **Info** and **Display lists** (**Objects** for a room).
-- The README now explains that a file exported before 2.4.0 for one of 102 textures with see-through parts makes those parts
+- The README now explains that a file exported before 2.4.0 for one of 93 textures with see-through parts makes those parts
   solid when it is built, as it has since 2.4.0, and how to correct it. docs/TECHNICAL.md lists the files.
 - The bundled catalogue is the one of the decompilation's version 1.0.
 
-For the original ROM, every exported texture has the same file name and the same pixels, and every mod builds the same ROM,
-byte for byte.
+For the original ROM, every exported texture has the same file name and the same pixels, and every mod folder builds the same
+ROM as with 2.4.1, byte for byte.
 
 ## 2.4.1: a ROM built from today's decompilation opens again
 

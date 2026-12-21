@@ -196,7 +196,8 @@ build exactly the same result from them. Versions of the tool before 2.5.0 can't
 
 **Your mod folder still works.** Press **Add a folder** in the Edits tab and pick it, or copy its files into `import/` in your
 working folder. File names and offsets are unchanged, and a mod made with version 2.4.0 or later builds the same ROM as
-before, byte for byte. For mods made with earlier versions, read the two sections below.
+before, byte for byte. Then check the sections below that apply to your mod: the first concerns mods made before 2.4.0, the
+second any mod made before 2.5.0, and the third files from 2.0.0 and 2.1.0.
 
 Folders have never mattered: the tool finds a texture by the end of its file name. A mod made in the folders of an older
 export therefore works as it is, even though exports now use the decompilation's folders.
@@ -207,12 +208,12 @@ file as it is.
 
 ### Textures with see-through parts, exported before 2.4.0
 
-Before 2.4.0, the tool exported 102 RGBA16 textures fully opaque, although the game draws them cut out or translucent, with
+Before 2.4.0, the tool exported 93 RGBA16 textures fully opaque, although the game draws them cut out or translucent, with
 parts of them see-through. Since 2.4.0 their PNGs show the transparency the game uses, and a build takes the
 transparency from your PNG. A file of one of these textures from an older export is opaque all over, so when you build it,
 its see-through pixels become solid, even if you didn't edit the file.
 
-[docs/TECHNICAL.md](docs/TECHNICAL.md#textures) lists the 102 files, under "Textures exported opaque before 2.4.0". If your mod has one of them,
+[docs/TECHNICAL.md](docs/TECHNICAL.md#textures) lists the 93 files, under "Textures exported opaque before 2.4.0". If your mod has one of them,
 export that texture again with this version, and copy your changes onto the new file, so that the see-through parts stay
 transparent. Mods made with 2.4.0 or later aren't affected.
 
@@ -223,8 +224,9 @@ From 2.0.0 to 2.4.1, 106 models offered one of their textures in a different for
 - **105 characters** draw a small grey strip, 16 pixels wide and stored in 8 bytes, as a greyscale texture: 104 of them as
   I4 (`tex_86F770_16x1_i4.png`) and Ryure as I8 (`tex_86F770_16x1_i8.png`). They were offered
   `tex_86F770_16x1_rgba16.png`, a colour (RGBA16) reading of the same place, which is 32 bytes long. An edit saved through
-  it therefore also changed the 24 bytes stored after the strip: part of another shared texture,
-  `held_objects/tex_02.i4.png`, which 47 characters use. Only Edgar's model really draws the strip as RGBA16.
+  it could therefore also change the 24 bytes stored after the strip, wherever it touched the right three quarters of the
+  picture: they are part of another shared texture, `held_objects/tex_02.i4.png`, which 47 characters use. Only Edgar's
+  model really draws the strip as RGBA16.
 - **The Grand Abbot** was offered `tex_8A56D0_8x16_i4.png` for a texture his model draws as RGBA16
   (`tex_8A56D0_8x16_rgba16.png`).
 
@@ -234,7 +236,9 @@ changes until you act:
 - If your mod contains `tex_86F770_16x1_rgba16.png` and the edit wasn't meant for Edgar, take that file out, and make the
   edit again on the file of the format the character draws: `tex_86F770_16x1_i4.png`, or `tex_86F770_16x1_i8.png` for
   Ryure. These are greyscale, so if your edit changed the strip's colour, change it with
-  [Change a colour](#change-a-colour) instead.
+  [Change a colour](#change-a-colour) instead. Ryure's file is 16 bytes long, because his display list reads 8 bytes past
+  the strip into `tex_02`: an edit to its right half shows on the characters who use `tex_02` too, and the page asks
+  before it does that.
 - If you made `tex_8A56D0_8x16_i4.png` for the Grand Abbot, take it out and make the edit again on
   `tex_8A56D0_8x16_rgba16.png`.
 
@@ -244,7 +248,8 @@ Four files from 2.0.0 had a mistake, so exports since then name them differently
 too tall), the intro's glowing orb (`_64x63_`: the same), the HUD font (now on its real palette, `_palD7DBE8`), and a second
 copy of the HUD sheet under the wrong palette (gone: edit the sheet itself). Your old copies still build as they did, with two
 exceptions that are now refused: an edit in the old cursor's 12th row, which 2.0.0 wrote over the display list stored after
-the cursor, and an edit in the old orb's 64th row, which it wrote over the orb's palette.
+the cursor, and an edit in the old orb's 64th row, which it wrote over the 8 bytes after the orb and the start of its
+palette.
 
 In 2.2.0, two files of the Controller Pak menu took the shape the decompilation gives them. The up arrow's file is now
 `_16x15_`: it holds the 15 rows the arrow stores. The game draws 22 rows, but the last 7 come from the down arrow's picture.
@@ -309,11 +314,15 @@ Here is what the script does, and what it promises:
 - **It gives the same ROM as the tool.** The zip holds each texture exactly as your ROM holds it: the transparency the game
   stores, and for colour-indexed textures the colour numbers, not only the colours they show. The N64's formats store
   fewer shades than a PNG, so a picture saved in any other form could be rounded differently when it is converted back;
-  these come back byte for byte. If everything could be moved, the script ends by printing the SHA-1 your next build
-  will have, provided your clone held nothing but what the ROM you had open held.
+  these come back byte for byte. If everything could be moved, the zip's READ ME, and the script when it has changed
+  your files, give the SHA-1 your ROM will have after the build steps below, provided your clone held nothing but what the
+  ROM you had open held.
 - **What can't be moved is listed before you save,** with the reason for each. The usual cases are edits to bytes that the
   decompilation keeps between two textures rather than in a texture's file, and colours in the few display lists that it
   stores as raw numbers rather than as commands. Make those changes in the source by hand.
+- **It can still stop at a display list it can't change safely:** one with parts that are built only under a condition
+  (`#if`), one with a colour not written as three numbers, or one that now draws other things with the colours to change
+  than the original game does. It names the list and changes nothing; change that colour in the source by hand.
 - **It may ask you to look.** A colour-indexed texture is moved as colour numbers. If your clone has changed that
   texture's palette, the same numbers show other colours, and the script says so in a line that starts with `LOOK:`.
 
