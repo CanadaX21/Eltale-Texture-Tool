@@ -1,4 +1,6 @@
-"""N64 header checksum (CIC-6102/7101 seed), as computed by rn64crc / IPL3."""
+"""The N64 cartridge header checksum for the CIC-6102 boot chip: the check that the console's boot code (IPL3) makes over ROM
+0x1000-0x101000 against the two words at 0x10. A ROM whose checksum does not match does not start.
+"""
 import struct
 
 def crc(rom):

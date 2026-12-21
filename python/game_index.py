@@ -1,7 +1,8 @@
-"""What belongs to what: the decompilation's index of the game (its docs/CATALOGUE.md, "The index"), read from the open ROM's catalogue.
+"""The decompilation's index of the game (its docs/CATALOGUE.md, "The index"), read from the open ROM's catalogue.
 
-The page's app/index.js in Python, as far as the command-line tool needs it: the decompilation's folders, the names of the things a file belongs to,
-and what else a change reaches. The same rules and the same words, since both write the same manifest and the same report.
+This is the Python counterpart of the browser's app/index.js, limited to what the command-line version needs: the decompilation's
+directory structure, the names of the things a file belongs to, and which assets a change affects. Both versions use the same rules
+and messages, because they write the same manifest and the same build report.
 """
 import bisect, re
 

@@ -28,7 +28,7 @@ Run these from the repository's root directory:
 python tests/test_images.py                 # browser and command line: the same files, ROMs, reports and rejections
 deno run -A tests/test_models.js            # every model exported to glTF and compared with the game's transforms; a GIF sample
 python tests/test_gif.py                    # that GIF, read back by Pillow
-deno run -A tests/test_world.js             # every monster, boss, map and room read and drawn; the list order checked against the ROM
+deno run -A tests/test_world.js             # every monster, boss, map and room drawn; map order checked against the ROM
 deno run -A tests/test_page.js              # the browser application in Edge, against the command-line version
 deno run -A tests/test_page.js FOLDER       # the same for another copy of the application, such as an extracted release ZIP
 ```
@@ -38,11 +38,11 @@ Run `test_images.py` first: the checks against the decompilation read the export
 ## Checks that need the decompilation
 
 ```
-deno run -A tests/decomp_zips.js tests/out/decomp_zips                          # not a check: creates the edits, where Deno and your ROM are
+deno run -A tests/decomp_zips.js tests/out/decomp_zips                          # not a check: creates the test edits (needs Deno and your ROM)
 ELTALE_DECOMP=CLONE CLONE/.venv/bin/python3 tests/test_decomp_files.py         # where the decompilation builds
 ELTALE_DECOMP=CLONE CLONE/.venv/bin/python3 tests/test_catalogue.py
 ELTALE_DECOMP=CLONE CLONE/.venv/bin/python3 tests/test_decomp.py tests/out/decomp_zips
-python tests/test_images.py                                                     # again: now also compares the browser's conversion with the converter
+python tests/test_images.py                                                     # again: now also compares the browser with the decompilation's converter
 ```
 
 - `test_decomp_files.py`: every exported file, from the browser application and from the command-line version, has the same
@@ -50,7 +50,6 @@ python tests/test_images.py                                                     
   converts them. It writes the reference against which `test_images.py` then checks the browser's conversion.
 - `test_catalogue.py`: `app/catalogue.js` is identical to what `tools/make_catalogue.py` generates from the clone.
 - `test_decomp.py`: edits saved for the decompilation are transferred into copies of the clone with
-  `python/apply_to_decomp.py`, including the cases in which it must never change a developer's files, and the clone then builds
-  Asset Explorer's ROM from them, byte for byte. It takes about ten minutes.
+  `python/apply_to_decomp.py`, including the cases in which it must never change a developer's files, and the clone then builds the same ROM as Asset Explorer, byte for byte. It takes about ten minutes.
 
 On Windows with WSL, give the clone's and the repository's paths as WSL sees them (`/mnt/c/...` for this repository).

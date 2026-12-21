@@ -10,7 +10,7 @@ that documentation.
 
 | Path | Contents |
 |---|---|
-| `Eltale Asset Explorer.html` | The application: a single HTML file that opens from disk, with no build step. It loads the scripts in `app/` as classic scripts rather than modules, because browsers do not load modules into a page opened from `file://`. The load order is `model_core.js`, `model_export.js` and `renderer.js`, then `catalogue.js`, `index.js`, `colours.js`, `images.js`, `decomp_edits.js`, `workspace.js` and `app.js`. Each script defines one global (`ModelCore`, `ModelExport`, `ELTALE_CATALOGUE`, `EltaleIndex`, `EltaleColours`, `EltaleImages`, `DecompEdits`, `Workspace`). All except `renderer.js`, `workspace.js` and `app.js` are independent of the DOM, so the checks load them in Deno (`tests/lib/setup.js`) |
+| `Eltale Asset Explorer.html` | The application: a single HTML file that opens from disk, with no build step. It loads the scripts in `app/` as classic scripts rather than modules, because browsers do not load modules into a page opened from `file://`. The load order is `model_core.js`, `model_export.js` and `renderer.js`, then `catalogue.js`, `index.js`, `colours.js`, `images.js`, `decomp_edits.js`, `workspace.js` and `app.js`. Each library script defines its globals (`ModelCore`, `ModelExport`, `Renderer`, `ELTALE_CATALOGUE`, `EltaleIndex`, `EltaleColours`, `EltaleImages`, `DecompEdits`, `Workspace` and `ExplorerStore`); `app.js` defines none apart from the test hook `window.eltaleSeen`. All except `renderer.js`, `workspace.js` and `app.js` are independent of the DOM, so the checks load them in Deno (`tests/lib/setup.js`) |
 | `app/catalogue.js` | The decompilation's catalogue of the original ROM, reduced to the data the application reads. Generated; never edit it by hand |
 | `app/index.js` | The index of the game, read from the catalogue: what each file is, what it belongs to, names, animation roles, and which assets a change affects |
 | `app/images.js` | Texture and palette files: the catalogue and ROM checks, one record per texture and palette, export, PNG reading and writing, the decompilation's conversion rules, and building a ROM from edited files |
@@ -42,11 +42,12 @@ end alone (how to open a ROM, the drag-and-drop helper) are worded for it.
 - the records from which the model and map readers take every address and layout;
 - the names of monsters, people, places and items, and the animations' roles.
 
-Asset Explorer keeps no list of its own for any of these. A ROM built from the decompilation comes with its own catalogue, and
-the application then follows that build.
+Asset Explorer maintains no separate list of these. A ROM built from the
+decompilation is opened with the catalogue from that build.
 
-The file content and the conversion rules also come from the decompilation: the export writes what its extraction writes
-(splat's `n64img`), and an edited file is converted as its `tools/image_converter.py` converts it. If the decompilation
+The file content and the conversion rules also come from the decompilation: exports reproduce the files that the
+decompilation's extraction writes (splat's `n64img`), and edited files are converted with the rules of the decompilation's
+`tools/image_converter.py`. If the decompilation
 changes either, update `content` and `convert` in `app/images.js` and `python/images.py` to match, and run
 `test_decomp_files.py` and `test_decomp.py`.
 
@@ -62,8 +63,9 @@ changes either, update `content` and `convert` in `app/images.js` and `python/im
   - the textures that rooms scroll, with their heights (`SCROLL_TEXTURE_NAMES`, `SCROLL_HEIGHTS`).
 - **The story order of the maps**, with the outdoor area each belongs to (`MAP_STORY` in `app/model_core.js`), and the order
   of the monsters' areas (`WALKTHROUGH`). The decompilation derives a story order in its `docs/WORLD.md` ("The order this
-  makes") and `tools/world.py`, but the catalogue does not include it. `test_world.js` checks both lists against the ROM: its
-  doors, its bosses, its encounter tables and the Map page's region images.
+  makes") and `tools/world.py`, but the catalogue does not include it. `test_world.js` checks the map order against the ROM (its doors and boss numbers) and
+  checks that each monster area's maps belong to one region of the in-game map screen; the order of the monster areas is not
+  checked.
 - **The playback rates of two of Brian's animations**, which the game sets from the analog stick (`BRIAN_RATES` in
   `app/app.js`).
 
@@ -96,11 +98,11 @@ that commit. If the decompilation's content changed, counts in the documents and
 [tests/README.md](../tests/README.md) lists every check and how to run it. In summary:
 
 - **Requirements:**
-  - [git](https://git-scm.com), [Deno](https://deno.com) and [Python 3](https://www.python.org/downloads/);
+    - [git](https://git-scm.com), [Deno](https://deno.com) and [Python 3](https://www.python.org/downloads/) (the checks run Python
+    as `python`; set `PYTHON` to use another command);
   - Microsoft Edge or Google Chrome for the browser check (set `BROWSER` to use another executable);
   - Pillow for `test_gif.py` only (`python -m pip install pillow`);
-  - your original Japanese ROM, with its path in `ELTALE_ROM`.
-  - The checks run Python as `python`; set `PYTHON` to use another command.
+    - your original Japanese ROM, with its path in `ELTALE_ROM`.
 - **For the checks against the decompilation:** a clone at the commit that `app/catalogue.js` was generated from (its
   `made.decompilation`; for 3.0.1, version 1.0, `0e08a87`), built for the original ROM with its catalogue, on Linux or WSL as
   its `docs/BUILDING.md` describes:
@@ -125,9 +127,9 @@ The renderer was also compared with the running game, using frames and RAM conte
 cannot be published, so those comparisons are not part of these checks; [TECHNICAL.md](TECHNICAL.md#how-the-implementation-was-verified)
 gives their results.
 
-### Test parameters
+### Test parameters and hooks
 
-The application reads a few URL parameters that only the checks use:
+The application reads a few URL parameters, and defines one hook, that only the checks use:
 
 - `?nopicker=1` makes Export produce a zip instead of asking for a folder.
 - `?opfs=1` uses the browser's private file system in place of a chosen folder, because a headless browser cannot answer the
@@ -139,14 +141,15 @@ The application reads a few URL parameters that only the checks use:
 ## Extending the application
 
 - **Keep the two front ends consistent.** A rule, a report line or a rejection message goes into both, in the same words, and
-  into the cases of `test_images.py`.
+  into the cases of `test_images.py`. The messages that reject an image during pixel conversion (16-bit samples, an sBIT chunk, palette
+  indices, an odd width) are the decompilation's `tools/image_converter.py` wording, which `test_decomp_files.py` compares; change
+  them only together with the decompilation.
 - **Follow the decompilation.** Identities, paths, names, formats and conversions come from it, and the terminology follows its
   documentation (display list, colour-indexed, kept change, catalogue, index). Where the application needs something the
   decompilation does not provide, define it in one visible place, document why, and list it above.
 - **Protect users' files.** Nothing a user created is changed or removed without their action. A file that cannot be used is
   named and rejected, and the folder is left unchanged.
-- **Keep game data out of the repository.** `tests/out/` and the working folders are ignored, and `tools/make_release.py`
-  refuses a ROM or a PNG in the release.
+- **Keep game data out of the repository.** `tests/out/` and the working folders are ignored, and `tools/make_release.py` rejects a ROM or a PNG in the release.
 
 ## Preparing a release
 

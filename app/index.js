@@ -1,6 +1,7 @@
-// What belongs to what: the decompilation's index of the game (its docs/CATALOGUE.md, "The index"), read from the open ROM's catalogue.
-// Names, places, animation roles, owners and the source's paths all come from there; none is kept here. No DOM, so a test can run it in Deno.
-// A build's own catalogue gives that build's index, people it added included.
+// The decompilation's index of the game (its docs/CATALOGUE.md, "The index"), read from the open ROM's catalogue: what each file is,
+// what it belongs to, the names of characters, places and items, animation roles, and which assets a change affects. None of this is
+// defined here. A build's catalogue supplies that build's index, including any characters the build added. This module does not use
+// the DOM, so the checks run it in Deno.
 (function (root) {
     'use strict';
     const hx = v => (typeof v === 'string' ? parseInt(v, 16) : v);
@@ -108,14 +109,6 @@
         roles(e, anims) {
             const m = this.model(e, anims);
             return new Map(m ? m.animations.filter(a => a.role).map(a => [a.number, a.role]) : []);
-        }
-        /**
-         * The numbers of the animations that the index lists for that model, or null without one. For a person these are the entries that the game's
-         * code plays; the decompilation keeps the rest of the table as raw data.
-         */
-        listedAnimations(e, anims) {
-            const m = this.model(e, anims);
-            return m ? new Set(m.animations.map(a => a.number)) : null;
         }
         /** Everything that says what a thing is, for a search. */
         words(e) { return [label(e), e.name && e.name.en, e.name && e.name.ja, e.game && e.game.constant, ...this.places(e), ...(e.places || []).flatMap(p => [p.en, p.ja])]; }

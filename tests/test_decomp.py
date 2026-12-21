@@ -209,7 +209,7 @@ d = copy()      # the same edit, made by hand or left by a run that was cut off,
 with zipfile.ZipFile(z('one_picture')) as a:
     wr(a.read(one['path']), d, f)
 code, out = run(d, z('one_picture'))
-check(code == 0 and 'is now kept' in out and kept_names({f}) <= set(tree(d)) and keeper(d, 'check')[0] == 0, 'this very edit, not kept: it is kept now')
+check(code == 0 and 'now saved as a kept change' in out and kept_names({f}) <= set(tree(d)) and keeper(d, 'check')[0] == 0, 'this very edit, not kept: it is kept now')
 
 # ---------------------------------------------------------------- colours: the right command, or none
 first, second = [m[0] for m in re.finditer(r'gsDPSetPrimColor\([^)]*\)', text)][:2]
@@ -437,7 +437,7 @@ os.remove(os.path.join(d, 'assets/.split_running'))
 os.remove(os.path.join(d, 'assets/.asset_state.tsv'))
 refused(d, z('mixed'), 'a clone that was never configured', 'run ./configure')
 code, out = run(base, rezip(z('one_picture'), tmp, nothing))
-check(code == 0 and 'NOT CARRIED OVER' in out and 'nothing to do' in out, 'what could not be carried is said: ' + out.splitlines()[0][:140])
+check(code == 0 and 'NOT TRANSFERRED' in out and 'nothing to do' in out, 'what could not be carried is said: ' + out.splitlines()[0][:140])
 
 # ---------------------------------------------------------------- one ROM: the clone builds what the application built
 b_ = tempfile.mkdtemp(dir=TOP)

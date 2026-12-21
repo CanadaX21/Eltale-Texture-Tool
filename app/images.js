@@ -1,10 +1,12 @@
-// The game's textures and palettes as files, and edited files back into a new copy of the ROM. No DOM, so a test can run it in Deno beside the
-// Python tool (python/images.py, export_images.py, build_rom.py), which follows the same rules with the same words.
+// Textures and palettes as files: export, and building a new ROM from edited files. This module does not use the DOM, so the checks
+// run it in Deno alongside the Python version (python/images.py, export_images.py, build_rom.py), which applies the same rules and
+// produces the same messages.
 //
-// Every file is one of the decompilation's: a texture or palette that it keeps as an image, at the same path under assets/ and with the same content
-// (size, bit depth, colour type, palette and pixels) as its ./configure writes. An edited file is read back by the rules of the decompilation's
-// tools/image_converter.py. What exists comes from the catalogue: the one this application comes with (catalogue.js), or the one a build of the
-// decompilation wrote for its ROM. Whom a file belongs to comes from the catalogue's index (index.js); colours from colours.js. docs/TECHNICAL.md.
+// Each file corresponds to a texture or palette that the decompilation stores as an image, at the same path under assets/ and with
+// the same content (dimensions, bit depth, colour type, palette and pixels) that its ./configure extracts. An edited file is converted
+// back by the rules of the decompilation's tools/image_converter.py. The list of assets comes from a catalogue: the one bundled with
+// the application (catalogue.js), or the one a decompilation build wrote for its ROM. What each file belongs to comes from the
+// catalogue's index (index.js), and colour commands are handled in colours.js. docs/TECHNICAL.md describes the rules in full.
 (function (root) {
     'use strict';
     const SHIPPED = root.ELTALE_CATALOGUE;
@@ -95,7 +97,7 @@
         if (!cat || typeof cat !== 'object' || !('schema' in cat) || !('assets' in cat)) throw new CatalogueError('This is not an asset catalogue: it has no schema or assets.');
         if (cat.schema !== SCHEMA) throw new CatalogueError(`This catalogue uses schema ${cat.schema}; Asset Explorer reads schema ${SCHEMA}, which version 1.0 of the decompilation writes.`);
         if (cat.original_rom_sha1 !== JP_SHA1) throw new CatalogueError(`This catalogue describes another game (its original ROM has SHA-1 ${cat.original_rom_sha1}). Asset Explorer supports only Eltale Monsters (Japan).`);
-        if (cat.problems !== undefined && cat.problems !== null && !Array.isArray(cat.problems)) throw new CatalogueError('This catalogue is damaged: its list of problems.');
+        if (cat.problems !== undefined && cat.problems !== null && !Array.isArray(cat.problems)) throw new CatalogueError('This catalogue is damaged: its list of problems is not valid.');
         const reported = cat.problems && cat.problems.length ? pastReads(cat.problems) : { ours: [], others: [] };
         if (reported.others.length) throw new CatalogueError(`The build that wrote this catalogue reported ${reported.others.length} problem(s), so the catalogue cannot be used. The first: ${reported.others[0]}`);
         if (!Array.isArray(cat.assets) || !Array.isArray(cat.references)) throw new CatalogueError('This catalogue is damaged: it has no list of assets or of references.');
@@ -103,12 +105,12 @@
         for (const a of cat.assets) {
             const ok = obj(a) && str(a.id) && !seen.has(a.id) && ['texture', 'palette'].includes(a.kind) && ['original', 'build', 'format'].every(k => obj(a[k]))
                 && ['original', 'build'].every(l => ['rom', 'size', 'sha1'].every(k => str(a[l][k])));
-            if (!ok) throw new CatalogueError(`This catalogue is damaged: asset ${obj(a) ? a.id : '?'}.`);
+            if (!ok) throw new CatalogueError(`This catalogue is damaged: asset ${obj(a) ? a.id : '?'} is not valid.`);
             seen.add(a.id);
         }
         // the bytes that a list or table reads and no asset holds, each range with its hash (the decompilation's catalogue, `unheld`)
         for (const r of cat.references) if (!obj(r) || r.unheld != null && !(Array.isArray(r.unheld) && r.unheld.every(u => obj(u) && ['rom', 'size', 'sha1'].every(k => str(u[k])))))
-            throw new CatalogueError(`This catalogue is damaged: a reference of ${obj(r) ? r.asset : '?'}.`);
+            throw new CatalogueError(`This catalogue is damaged: a reference from ${obj(r) ? r.asset : '?'} is not valid.`);
         checkIndex(cat);
         return reported.ours;
     }
@@ -402,18 +404,18 @@
     /** The image's pixels as 8-bit RGBA, as tools/image_converter.py reads them (rgba_pixels), or Refused with its words. */
     function rgbaOf(img) {
         const { w, h, type, depth, plte, trns, sbit, samples } = img, n = w * h, px = new Uint8Array(n * 4);
-        if (depth === 16) throw new Refused('16-bit samples; save the image with 8 bits per sample');
-        if (sbit && Math.min(...sbit) < 8) throw new Refused(`an sBIT chunk that declares ${[...sbit].join('/')} significant bits, which changes how the samples are interpreted; save the image with 8-bit samples and no sBIT chunk`);
+        if (depth === 16) throw new Refused('16-bit samples; save it with 8 bits per sample');
+        if (sbit && Math.min(...sbit) < 8) throw new Refused(`an sBIT chunk of ${[...sbit].join('/')} significant bits, which would change what its samples mean; save it with full 8-bit samples and no sBIT chunk`);
         if (type === 3) {
             const entries = plte.length / 3;
             for (let i = 0; i < n; i++) {
                 const k = samples[i];
-                if (k >= entries) throw new Refused(`pixel (${i % w}, ${Math.floor(i / w)}) uses index ${k}, but the palette has only ${entries} entries`);
+                if (k >= entries) throw new Refused(`pixel (${i % w}, ${Math.floor(i / w)}) has index ${k}, beyond its ${entries} palette entries`);
                 px[i * 4] = plte[3 * k]; px[i * 4 + 1] = plte[3 * k + 1]; px[i * 4 + 2] = plte[3 * k + 2]; px[i * 4 + 3] = trns && k < trns.length ? trns[k] : 255;
             }
             return px;
         }
-        if (depth !== 8) throw new Refused(`greyscale with ${depth} bits per sample; save the image with 8 bits per sample`);
+        if (depth !== 8) throw new Refused(`greyscale with ${depth} bits per sample; save it with 8`);
         // tRNS of a grey or RGB image: the one value or colour that is clear, a 16-bit word per sample (at depth 8 its low byte)
         const key = trns && type === 0 && trns.length >= 2 ? [trns[0] << 8 | trns[1]] : trns && type === 2 && trns.length >= 6 ? [trns[0] << 8 | trns[1], trns[2] << 8 | trns[3], trns[4] << 8 | trns[5]] : null;
         for (let i = 0; i < n; i++) {
@@ -460,11 +462,11 @@
 
     /** The texels image_converter.py writes for this image in this format: { texels, notes }, or Refused with its words. */
     function convert(conv, img) {
-        if ((conv === 'ia4' || conv === 'i4' || conv === 'ci4') && img.w % 2) throw new Refused(`${img.w} pixels wide; ${conv} stores two texels per byte, so the width must be even`);
+        if ((conv === 'ia4' || conv === 'i4' || conv === 'ci4') && img.w % 2) throw new Refused(`${img.w} pixels wide; ${conv} puts two texels in a byte, so the width must be even`);
         if (conv === 'ci4' || conv === 'ci8') {
-            if (img.type !== 3) throw new Refused(`not an indexed-colour image; ${conv} reads its texels from the palette indices`);
+            if (img.type !== 3) throw new Refused(`not a palette image; ${conv} takes its texels from the palette indices`);
             if (conv === 'ci8') return { texels: Uint8Array.from(img.samples), notes: {} };
-            for (let i = 0; i < img.samples.length; i++) if (img.samples[i] > 15) throw new Refused(`pixel (${i % img.w}, ${Math.floor(i / img.w)}) uses index ${img.samples[i]}; ci4 allows indices 0 to 15`);
+            for (let i = 0; i < img.samples.length; i++) if (img.samples[i] > 15) throw new Refused(`pixel (${i % img.w}, ${Math.floor(i / img.w)}) has index ${img.samples[i]}; ci4 holds 0 to 15`);
             return { texels: nibbles(img.samples), notes: {} };
         }
         const px = rgbaOf(img), n = img.w * img.h, f = TEXEL[conv], v = new Uint16Array(n);

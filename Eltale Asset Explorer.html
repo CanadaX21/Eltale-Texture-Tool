@@ -234,7 +234,7 @@ body.bare #view { position:fixed; inset:0; }
   <div id="panel-edits" class="panel">
     <h3>Working folder</h3>
     <p class="hint" id="workInfo"></p>
-    <div class="btnrow"><button id="workChoose">Choose folder</button><button id="workReconnect" hidden>Reconnect</button><button id="workLeave" hidden>Stop using it</button></div>
+    <div class="btnrow"><button id="workChoose">Choose folder</button><button id="workReconnect" hidden>Reconnect</button><button id="workLeave" hidden>Stop using folder</button></div>
     <h3>Your edits</h3>
     <p id="editNote"></p>
     <div id="editList"></div>
@@ -266,22 +266,22 @@ body.bare #view { position:fixed; inset:0; }
   <h2>How Asset Explorer works</h2>
   <p>Asset Explorer runs entirely in this browser tab. It never modifies the ROM you open, and the ROM never leaves your computer.</p>
   <h3>Exploring</h3>
-  <p><b>Models</b> lists Brian, the monsters, the bosses and the NPCs, with their animations. <b>Maps</b> lists every room with its doors, its NPCs and its sky. The search box finds characters, maps and textures by name, location, filename or ROM offset.</p>
+  <p><b>Models</b> lists Brian, the monsters, the bosses and the NPCs, with their animations. <b>Maps</b> lists every room with its doors, its NPCs and its sky. The <b>Textures</b> tab on the left lists every texture and palette in the decompilation's directory structure, including the font and the menu graphics. The search box finds characters, maps and textures by name, location, filename or ROM offset.</p>
   <p>Drag to orbit, right-drag or Shift-drag to pan, and scroll to zoom. To fly, use W, A, S and D or the arrow keys, E or Space to rise, Q or C to descend, and hold Shift to move faster.</p>
   <h3>Changing a texture</h3>
   <ol>
     <li>Select a model or room, and open the <b>Textures</b> tab on the right.</li>
-    <li>Save a single texture, or use <b>Export all</b>, and edit your copy in any image editor. Keep its width and height.</li>
+    <li>Press <b>Save this texture</b>, or <b>Export all</b>, and edit your copy in any image editor. Keep its width and height.</li>
     <li>Select the texture and press <b>Replace</b>, or drop your PNG onto it. The model updates immediately.</li>
-    <li>Exported files use the decompilation's filenames and directory structure, for example <code>assets/actors/monsters/were_hare/tex_073.rgba16.png</code>. Keep that path when you add a folder or zip of edited files: Asset Explorer uses it to identify the texture.</li>
     <li>Press <b>Build ROM</b> to create a new ROM that you can play.</li>
   </ol>
+  <p>Exported files use the decompilation's filenames and directory structure, for example <code>assets/actors/monsters/were_hare/tex_073.rgba16.png</code>. Keep that path when you add a folder or zip of edited files: Asset Explorer uses it to identify the texture.</p>
   <h3>Changing a colour</h3>
-  <p>Some textures store only brightness, and the game supplies their colour when it draws them. Brian's hair, for example, is a greyscale texture that a command in his model's display list colours brown. When a display list colours the texture you select in the Textures tab, the panel lists those colours and lets you change them.</p>
+  <p>Some textures store only brightness, and the game supplies their colour when it draws them. Brian's hair, for example, is a greyscale texture that a command in his model's display list colours brown. When a display list colours the texture you select in the Textures tab, the texture details list those colours and let you change them.</p>
   <h3>Shared textures and colours</h3>
   <p>The game reuses much of its art, so one texture or colour command can be drawn by several models. The Textures tab shows everything that uses a texture or colour. If a change would affect more than the model you are working on, Asset Explorer lists every affected model and asks you to confirm.</p>
   <h3>Saving your work</h3>
-  <p>The <b>Edits</b> tab lists all of your changes. Choose a working folder there to store them as files on your computer; otherwise they are stored in this browser. The <b>Textures</b> tab on the left lists every texture and palette in the decompilation's directory structure, including the font and the menu graphics.</p>
+  <p>The <b>Edits</b> tab lists all of your changes. Choose a working folder there to store them as files on your computer; otherwise they are stored in this browser.</p>
   <p>If you build the game from the Eltale decompilation, use <b>Open catalogue</b> to open the ROMs you build, and <b>Save for the decompilation</b> to transfer your edits into your clone. The README explains both workflows.</p>
   <button id="helpClose" class="primary">Close</button>
 </div></div>

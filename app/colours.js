@@ -1,6 +1,9 @@
-// The colours the game draws grey textures in, and a person's changes to them. A colour stands in a display list, in a gsDPSetPrimColor command (0xFA).
-// A change names that command by what it is, never by where a ROM has it: "asset-10983:0" is the first colour command of the list that the decompilation
-// knows as asset-10983. With it goes the colour it was made from, so it is only ever written over that colour. No DOM, so a test can run it in Deno.
+// Colour commands in display lists, and changes to them. The game colours many textures, greyscale ones in particular, with the
+// primitive colour that a gsDPSetPrimColor command (opcode 0xFA) in the display list sets. A change identifies that command by its
+// display list's identity and its position among the list's colour commands, never by a ROM address: "asset-10983:0" is the first
+// colour command of the display list that the decompilation identifies as asset-10983. Each change also records the colour it was
+// made from, so a build writes it only where that colour is still present. This module does not use the DOM, so the checks run it in
+// Deno.
 //
 // colours.json:  { "format": 1, "colours": { "asset-10983:0": { "was": [65, 81, 89], "to": [16, 160, 64] } } }
 (function (root) {

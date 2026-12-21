@@ -23,7 +23,7 @@
     // The rate each animation plays at (SetAnimation's nextFramerate): every other Brian animation is 1.
     // Walk and run follow the stick, want * 14 + 3 (BrianState_Walk, BrianState_Run). Walk: 10, what BrianWalkThroughDoor sets.
     // Run: 31, the stick at full (want = 2).
-    const BRIAN_RATES = { 1: { rate: 10, note: '3-24 by stick' }, 2: { rate: 31, note: 'up to 31 by stick' } };
+    const BRIAN_RATES = { 1: { rate: 10, note: '3\u201324, set by the analog stick' }, 2: { rate: 31, note: 'up to 31, set by the analog stick' } };
 
     const BRIAN_SCALE = 0.07;     // Brian's actor scale (read from RAM)
     // From the open ROM's catalogue: where a monster set's file loads (the monster_file region) and a monster's base record's size.
@@ -83,14 +83,14 @@
         try {
             C.setCatalogue(loadedCatalogue || globalThis.ELTALE_CATALOGUE);
             const bad = C.checkRecords(data);
-            if (bad.length) noRecords = 'its records don’t match this ROM’s bytes: ' + bad.slice(0, 4).join(', ') + (bad.length > 4 ? '…' : '');
+            if (bad.length) noRecords = 'the catalogue\u2019s records do not match this ROM: ' + bad.slice(0, 4).join(', ') + (bad.length > 4 ? '…' : '');
         } catch (e) { noRecords = e.message; }
         texturesOnly = !!noRecords;
         document.body.classList.toggle('textures-only', texturesOnly);
         $('exportWhole').textContent = 'Export all ' + TT.records.length.toLocaleString('en') + ' files';
         const modified = hash !== C.JP_SHA1, left = used.unavailable.length;
         if (texturesOnly) {
-            $('romName').textContent = name + ' (textures only, because ' + noRecords + (left ? '; ' + left + ' textures are not available in this build' : '') + ')';
+            $('romName').textContent = name + ' (textures only: ' + noRecords + (left ? '; ' + left + ' textures are not available in this build' : '') + ')';
             $('romName').title = used.unavailable.map(([f, why]) => f + ': ' + why).join('\n');
             $('open').classList.add('hidden');
             chooseTextures();
@@ -281,14 +281,15 @@
         } else if (mem !== mainMem) { mem = mainMem; rsp = mainRsp; }
         rsp.useLighting = $('tLight').classList.contains('on');
         if (m.kind === 'npc') {
-            // Every call that sets an NPC's animation is in main's C (SpawnNPCs, UpdateNPCs, StartNPCTalk): standing (0) for every NPC, walking or turning
-            // to face Brian (1), and the talk animation that an NPC record names. The decompilation types exactly those entries of each animation table and
-            // keeps the rest as raw data (its docs/NPCS.md, "The animations the code plays"), so an entry that the index doesn't list is marked "not played".
-            // This rests on that reading of the code, not on observing every scene.
-            const all = C.listAnims(mem, m.md, m.base, m.size), roles = TT.index.roles(m.thing, all), listed = TT.index.listedAnimations(m.thing, all);
+            // Every call that sets an NPC's animation is in the game's main code (SpawnNPCs, UpdateNPCs, StartNPCTalk, ResumeNpcAfterTalk), and those calls
+            // select only standing (0), walking or turning to face Brian (1), and the talk animation that an NPC record names (the decompilation's
+            // docs/NPCS.md, "The animations the code plays"). The index gives those entries their roles, so any other entry is marked "not played":
+            // 182 of the 466, the 177 that the decompilation keeps as raw data after each table's last played entry and 5 declared entries that are never
+            // selected. This rests on static analysis of the code, not on observing every scene.
+            const all = C.listAnims(mem, m.md, m.base, m.size), roles = TT.index.roles(m.thing, all);
             animList = all.map((e, i) => ({
                 id: i, entryAddr: e.addr, count: e.count, frames: e.frames, rate: 1, rateNote: '',
-                note: roles.get(i) || (i && m.talkAnims.has(i) ? 'talking' : '') || (listed && !listed.has(i) ? 'not played' : ''),
+                note: roles.get(i) || (i && m.talkAnims.has(i) ? 'talking' : 'not played'),
             }));
         } else if (m.kind === 'brian') {
             // gBrianAnims: the word naming his animation table (AnimEntry records); gBrianAnimRom: each animation's file in ROM
@@ -318,7 +319,7 @@
                 return {
                     id: i, entryAddr: e.addr, count: e.count, frames: e.frames, note: role || 'not played',
                     rate: fast || guess ? MONSTER_FAST_RATE : 1,
-                    rateNote: fast ? '1 in boss battles' : guess ? 'assumed: not played' : '',
+                    rateNote: fast ? '1 in boss battles' : guess ? 'assumed from its length; never played' : '',
                 };
             });
         }
@@ -606,7 +607,7 @@
     function refreshPanels() {
         // the same tab draws one display list of a model, or one object of a room
         $('tabDls').textContent = mapView ? 'Objects' : 'Display lists';
-        $('tabDls').title = mapView ? 'Draw one object or actor of this room alone' : 'Draw one of the model\u2019s display lists alone: the lists of drawing commands that draw its parts';
+        $('tabDls').title = mapView ? 'Draw one object or actor of this room on its own' : 'Draw one of the model\u2019s display lists on its own. A display list is the sequence of rendering commands that draws one part of the model.';
         if (activeTab === 'bones' && model) updateBones();
         if (activeTab === 'dls') updateDLs();
         if (activeTab === 'edits') updateEdits();
@@ -826,13 +827,13 @@
             else if (R.users) add('Read by', R.users);
             if (img && !e.whole) {
                 add('Drawn here as', FORMAT[e.tex.fmt] + (4 << e.tex.siz) + ', ' + e.tex.data.tileW + ' × ' + e.tex.data.tileH + (e.offset ? ', from ' + hex(R.rom + e.offset) : '') + (R.fmt === 'CI' && R.pal !== e.pal ? ', on another palette' : ''));
-                add('Note', 'The game draws these bytes differently from how the file stores them. A change to the file shows here as the game reads those bytes.');
+                add('Note', 'The game draws these bytes differently from how the file stores them. An edit to the file appears here as the game interprets these bytes, which may not resemble your PNG.');
             }
         } else {
             add('Size', img.w + ' × ' + img.h);
             add('Format', FORMAT[e.tex.fmt] + (4 << e.tex.siz));
-            add('ROM', e.rom >= 0 ? hex(e.rom) : 'none: the game makes it while it runs');
-            add('Note', e.rom >= 0 ? 'No texture file of the decompilation holds these bytes, so there is nothing to replace.' : 'The game makes this picture as it runs, so no file holds it.');
+            add('ROM', e.rom >= 0 ? hex(e.rom) : 'none: generated at run time');
+            add('Note', e.rom >= 0 ? 'No texture file in the decompilation contains these bytes, so there is nothing to replace.' : 'The game generates this image at run time, so there is no file to replace.');
         }
         box.append(info);
         if (R) {
@@ -849,7 +850,7 @@
         });
         const canReplace = R && R.kind === 'texture';
         btn('Replace…', () => { replaceFor = R; $('replaceInput').value = ''; $('replaceInput').click(); }, !canReplace,
-            canReplace ? 'Choose a PNG of the same size. A copy is kept in your working folder, or in this browser if you haven\u2019t chosen one; your own file stays where it is.'
+            canReplace ? 'Choose a PNG of the same size. A copy is kept in your working folder, or in this browser if you have not chosen one; your own file stays where it is.'
                 : R ? 'A palette\u2019s colours are changed in the decompilation, not here' : 'No texture file holds these bytes, so there is nothing to replace');
         if (R && mod.edited.has(R)) btn('Undo replace', () => undoReplace(R));
         box.append(row);
@@ -1121,7 +1122,7 @@
         await refreshEdits();
         const there = others.map(f => f.path).join(', ');
         say(!others.length ? 'Restored the original: ' + row.path.slice('assets/'.length)
-            : own ? `Took out ${row.path.slice('assets/'.length)}; ${there} in your folder is the same texture and was left as it is.`
+            : own ? `Removed ${row.path.slice('assets/'.length)}. ${there} in your folder replaces the same texture and was not changed.`
             : `Nothing was removed: the edit of this texture is ${there}, a file you placed in your folder. Move or delete that file to undo the edit.`);
     }
 
@@ -1190,7 +1191,7 @@
             const d = document.createElement('div'), s = document.createElement('span'), x = document.createElement('button');
             const t = fileOf(f);
             s.textContent = t ? t.path.slice('assets/'.length) : f.path; s.title = f.path;
-            x.textContent = '×'; x.title = 'Take this edit out';
+            x.textContent = '×'; x.title = 'Remove this edit';
             x.onclick = async ev => { ev.stopPropagation(); await work.remove(f.path); await refreshEdits(); };
             d.append(s, x);
             if (t) d.onclick = () => { chooseTextures(); openFolder(t.folder); selectRow(t); };
@@ -1199,7 +1200,7 @@
         const colourLine = (text, title, drop) => {
             const d = document.createElement('div'), s = document.createElement('span'), b = document.createElement('button');
             s.textContent = text; s.title = title;
-            b.textContent = '×'; b.title = 'Take this edit out';
+            b.textContent = '×'; b.title = 'Remove this edit';
             b.onclick = async ev => { ev.stopPropagation(); drop(); await saveColours(); };
             d.append(s, b);
             list.append(d);
@@ -1245,7 +1246,7 @@
                 else { await work.writeOut('export/' + path, bytes); wrote++; }
                 if (i % 40 === 0) say('Writing ' + i + ' of ' + files.length + '…');
             }
-            say('Wrote ' + wrote + ' files to ' + work.label + '/export' + (kept ? '. ' + (kept > 1 ? kept + ' files there differ' : '1 file there differs') + ' from the original and ' + (kept > 1 ? 'were' : 'was') + ' not overwritten. To use edited files, add them with Replace or Add a folder' : ''));
+            say('Wrote ' + wrote + ' files to ' + work.label + '/export' + (kept ? '. ' + (kept > 1 ? kept + ' files there differ' : '1 file there differs') + ' from the original and ' + (kept > 1 ? 'were' : 'was') + ' not overwritten. To use edited files, add them with Replace or Add a folder.' : ''));
         } else {
             save(ModelExport.makeZip(files), folderName + '.zip', 'application/zip');
             say('Saved ' + folderName + '.zip (' + files.length + ' files)');
@@ -1275,7 +1276,7 @@
             try {
                 const row = importer().find(path), r = importer().encode(row, await TT.readPng(f.bytes));
                 if (!r.changes.size) { same++; continue; }
-                if (good.some(([t]) => t === row)) { bad.push(path + ': another of these files is the same file of the game, and only one can be used'); continue; }
+                if (good.some(([t]) => t === row)) { bad.push(path + ': another file in this selection replaces the same texture; only one can be used'); continue; }
                 good.push([row, f.bytes]);
                 const c = TT.index.consequences(TT.index.reach(importer().targets(row, r.changes).keys()), row.id);
                 if (c.ask) far.push(row.path.slice('assets/'.length) + ': ' + c.lines.join(' '));
@@ -1284,7 +1285,7 @@
         const theirs = colourFiles.map(c => TT.colours.read(c));
         for (const t of theirs) bad.push(...t.refused.map(x => 'added ' + x));
         const colourCount = theirs.reduce((n, t) => n + t.colours.size, 0);
-        if (colourCount && mod.locked) { bad.push(`The colours of the added ${EltaleColours.FILE} were not taken: ${mod.locked}`); theirs.length = 0; }
+        if (colourCount && mod.locked) { bad.push(`The colours of the added ${EltaleColours.FILE} were not applied: ${mod.locked}`); theirs.length = 0; }
         if (far.length && !await ask(`${far.length} of these ${good.length} files affect more than one model or texture`, some(far), 'Add them all')) { say('Nothing added.'); return; }
         for (const [row, bytes] of good) { await work.put(row.path, bytes); kept++; }
         let colours = 0;
@@ -1293,7 +1294,7 @@
         await refreshEdits();
         mod.notAdded = bad;
         updateEdits();
-        say('Added ' + kept + (kept === 1 ? ' file' : ' files') + (colours ? ' and ' + colours + (colours === 1 ? ' colour' : ' colours') : '') + (same ? ', left out ' + same + ' unchanged' : '') + (bad.length ? ', refused ' + bad.length : '') + '.');
+        say('Added ' + kept + (kept === 1 ? ' file' : ' files') + (colours ? ' and ' + colours + (colours === 1 ? ' colour' : ' colours') : '') + (same ? '; skipped ' + same + ' unchanged' : '') + (bad.length ? '; rejected ' + bad.length : '') + '.');
         setTab('edits');
     }
 

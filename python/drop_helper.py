@@ -73,7 +73,7 @@ def export(rom):
         raise SystemExit('That is a folder. Drop your ROM onto this file; edited folders go onto "%s".' % BUILD_BAT)
     out = os.path.join(os.path.dirname(rom), EX.DEFAULT_OUT)
     if os.path.exists(os.path.join(out, 'manifest.csv')):
-        raise SystemExit('"%s" already contains an export, so it was not modified, in case you edited files inside it. Rename or delete that folder to export again. '
+        raise SystemExit('"%s" already contains an export. To protect any files you edited there, it was not overwritten. Rename or delete that folder to export again. '
                          'Nothing was written.' % out)
     EX.main([rom, '--out', out])
     remember(rom)
@@ -102,7 +102,7 @@ def main():
     try:
         use[0](os.path.abspath(paths[0]))
     except OSError as e:
-        raise SystemExit('Could not write there: %s. Try moving it to a folder you can write to, such as Documents. Your ROM was not changed.' % (e.strerror or e))
+        raise SystemExit('Could not write there: %s. Move the ROM, or your folder, to a location you can write to, such as Documents. Your ROM was not changed.' % (e.strerror or e))
 
 
 if __name__ == '__main__':

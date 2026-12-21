@@ -1,8 +1,9 @@
-"""PNG files, read and written with the standard library alone (the page's app/images.js does the same: readPng, writePng).
+"""PNG reading and writing with the Python standard library alone (the browser's app/images.js does the same: readPng, writePng).
 
-read() gives an image as it is stored, its structure checked strictly: its size, colour type, bit depth, palette (PLTE), transparency (tRNS), sBIT chunk and its samples, one value
-each, row after row, an interlaced image put together. write() writes 8-bit samples as they are, each row unfiltered. What the decompilation's
-tools/image_converter.py makes of the samples is images.py's business (rgba_of, convert).
+read() returns an image as stored, after a strict check of its structure: its dimensions, colour type, bit depth, palette (PLTE),
+transparency (tRNS), sBIT chunk and samples, one value per sample, row after row, with interlaced images reassembled. write() writes
+8-bit samples unchanged, with every row unfiltered. Converting the samples by the decompilation's tools/image_converter.py rules is
+done in images.py (rgba_of, convert).
 """
 import struct, zlib
 

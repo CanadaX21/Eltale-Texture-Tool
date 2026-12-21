@@ -1,9 +1,12 @@
-// "Save for the decompilation": a person's edits as the decompilation keeps them, for python/apply_to_decomp.py to put into a clone.
+// "Save for the decompilation": the user's edits in the form the decompilation stores them, for python/apply_to_decomp.py to apply
+// to a clone.
 //
-// The builder has already made the changed ROM by its rules, so what changed is taken from those bytes, file by file, and nothing is decided a second
-// time here. Each changed texture goes whole, at its path, with the content the decompilation's ./configure would extract from the changed ROM
-// (images.js, content): a colour-indexed one as a palette image carrying its palette as extracted, whatever form the edited file had. A colour goes as the
-// display list it stands in and which colour command of it. What cannot go is listed with why. No DOM, so a test can run this in Deno.
+// The builder has already produced the changed ROM by its rules, so the edits are derived from those bytes, file by file, and nothing
+// is decided a second time here. Each changed texture is included whole, at its path, with the content that the decompilation's
+// ./configure would extract from the changed ROM (images.js, content); a colour-indexed texture is written as an indexed-colour PNG
+// with its palette as extracted, whatever form the edited file had. A colour change is recorded by its display list and the position
+// of the colour command in it. Anything that cannot be transferred is listed with the reason. This module does not use the DOM, so
+// the checks run it in Deno.
 (function (root) {
     'use strict';
     const VERSION = 1, LIST = 'eltale_decomp_edits.json', WHAT = 'Eltale Asset Explorer: edits for the Eltale decompilation';
@@ -21,7 +24,7 @@
         for (const p of reach.pictures) {
             const t = I.record(p.id), from = madeBy(p);
             if (!t || t.kind !== 'texture') {
-                left.push({ what: p.file ? p.file.path : p.id, from, bytes: p.bytes, why: t ? 'a palette is changed in the decompilation itself' : 'the decompilation keeps these bytes inside another file, not as an image of their own' });
+                left.push({ what: p.file ? p.file.path : p.id, from, bytes: p.bytes, why: t ? 'a palette is changed in the decompilation itself' : 'the decompilation stores these bytes inside another file, not as a separate image' });
                 continue;
             }
             files.push([t.path, await I.filePng(result.rom, t)]);
@@ -53,7 +56,7 @@
 
     function readme(e) {
         const L = [`Edits for the Eltale decompilation (https://github.com/CanadaX21/Eltale), saved by Eltale Asset Explorer ${e.application}.`, '',
-            `${e.pictures.length} texture(s) and ${e.colours.length} colour change(s).`, '',
+            `${e.pictures.length} ${e.pictures.length === 1 ? 'texture' : 'textures'} and ${e.colours.length} ${e.colours.length === 1 ? 'colour change' : 'colour changes'}.`, '',
             'To apply them to your clone of the decompilation, keep this zip unchanged and run this command in the clone\u2019s directory:', '',
             '    python3 "<path to Eltale Asset Explorer>/python/apply_to_decomp.py" "<this zip>"', '',
             'The script locates each file by its asset identity and validates every file before it changes anything. If a file',
@@ -61,10 +64,11 @@
             'with the decompilation\u2019s tools/asset_patches.py, so that ./configure reapplies it whenever it extracts the assets',
             'again. Add --check to see what the script would do without changing anything.', '',
             'The images under assets/ are complete PNG files in the form the decompilation stores, so you can also open them',
-            'directly. They contain artwork from the original game: share them only as you would share an edited texture, with',
-            'people who own the game.', ''];
-        if (e.builds) L.push('Provided that your clone contained no other changes, it then builds the same ROM as Eltale Asset Explorer, SHA-1 ' + e.builds + '.', '');
-        if (e.not_carried.length) { L.push('NOT CARRIED OVER (make these changes in the decompilation by hand):'); for (const n of e.not_carried) L.push(`- ${n.what} (${n.bytes} bytes${n.from.length && n.from[0] !== n.what ? ', from ' + n.from.join(', ') : ''}): ${n.why}`); L.push(''); }
+            'directly. They contain the game\u2019s artwork with your changes: share them only with people who own the game.', ''];
+        if (e.builds) L.push('Then build with `ninja` (it ends with FAILED for a modified build, which is expected) and',
+            '`python3 tools/n64crc.py build/eltail.jp.z64`. Provided that your clone contained no other changes, the result is the same',
+            'ROM that Eltale Asset Explorer builds: SHA-1 ' + e.builds + '.', '');
+        if (e.not_carried.length) { L.push('NOT TRANSFERRED (make these changes in the decompilation by hand):'); for (const n of e.not_carried) L.push(`- ${n.what} (${n.bytes} bytes${n.from.length && n.from[0] !== n.what ? ', from ' + n.from.join(', ') : ''}): ${n.why}`); L.push(''); }
         return L.join('\n');
     }
 

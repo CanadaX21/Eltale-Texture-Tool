@@ -212,18 +212,20 @@ for (const M of models) {
 console.log(`${models.length} models exported, ${(totalBytes / 1048576).toFixed(1)} MB in all, largest ${biggest[1]} ${(biggest[0] / 1024).toFixed(0)} KB; ${compared} poses compared`);
 console.log(`worst vertex ${worstAll[0].toFixed(5)} model units at ${worstAll[1]}`);
 check(glbs.size === models.length && models.length === 217, `all ${models.length} models export (Brian, 67 monsters, 8 bosses, 141 NPCs)`);
-// The NPC animations the game's code never sets: every call that sets one is in main's C, and the decompilation types only the entries those calls
-// play (its docs/NPCS.md, "The animations the code plays": 177 of the 466). The viewer marks the rest "not played", from the index.
+// The NPC animations the game's code never selects (the decompilation's docs/NPCS.md, "The animations the code plays"): every entry without a role in
+// the index that is not a record's talk animation, as the viewer marks them. Of those, 177 lie after the last played entry of their table, which the
+// decompilation keeps as raw data, and 5 are declared entries that no call selects.
 {
     const IX = new globalThis.EltaleIndex.Index(globalThis.ELTALE_CATALOGUE);
-    let entries = 0, notPlayed = 0, unmatched = 0;
+    let entries = 0, notPlayed = 0, raw = 0, unmatched = 0;
     for (const n of C.listNpcModels(rom)) {
-        const all = C.listAnims(C.npcMemory(rom, n), n.md, n.base, n.size), listed = IX.listedAnimations(n.users[0].thing, all);
+        const all = C.listAnims(C.npcMemory(rom, n), n.md, n.base, n.size), thing = n.users[0].thing, model = IX.model(thing, all), roles = IX.roles(thing, all);
         entries += all.length;
-        if (!listed) { unmatched++; continue; }
-        notPlayed += all.filter((e, i) => !listed.has(i)).length;
+        if (!model) { unmatched++; continue; }
+        all.forEach((e, i) => { if (!roles.has(i) && !(i && n.talkAnims.has(i))) { notPlayed++; if (i >= model.animations.length) raw++; } });
     }
-    check(entries === 466 && notPlayed === 177 && unmatched === 0, `NPC animations: ${notPlayed} of ${entries} marked "not played", as the decompilation types them (177 of 466); ${unmatched} models without an index model`);
+    check(entries === 466 && notPlayed === 182 && raw === 177 && unmatched === 0,
+        `NPC animations: ${notPlayed} of ${entries} marked "not played" (expected 182: the decompilation's ${raw} raw entries, expected 177, and 5 declared entries never selected); ${unmatched} models without an index model`);
 }
 check(counts.length === 0, `every pose has the game's triangle count (${counts.length} differ) ${counts.slice(0, 10).join('; ')}`);
 check(over.length === 0, `every vertex within 0.5 model units of the game's (${over.length} models over) ${over.slice(0, 12).join('; ')}`);

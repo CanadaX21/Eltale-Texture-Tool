@@ -500,7 +500,7 @@ def put_in(clone, todo, name):
             for l in odd:
                 print('  ' + l)
             if len(files) > 100:
-                print('kept %d of %d' % (min(i + 100, len(files)), len(files)), flush=True)
+                print('saved %d of %d' % (min(i + 100, len(files)), len(files)), flush=True)
         clone.look()
         lost = [f for f in files if not clone.mine(f) or not clone.kept(f)[1] or todo[f] is not None and read(f) != todo[f]]
         if lost:
@@ -591,11 +591,11 @@ def main():
         with contextlib.nullcontext() if a.check else alone():
             todo, done = make_plan(clone, edits, pngs)
             for n in edits['not_carried']:
-                print('NOT CARRIED OVER (make this change in the decompilation by hand): %s: %s' % (shown(n.get('what')), shown(n.get('why'))))
+                print('NOT TRANSFERRED (make this change in the decompilation by hand): %s: %s' % (shown(n.get('what')), shown(n.get('why'))))
             for f in sorted(done):
                 print('%s: already contains this edit' % f)
             for f in sorted(todo):
-                print('%s: %s' % (f, 'contains this edit, which %s kept' % ('would be' if a.check else 'is now') if todo[f] is None else 'would change' if a.check else 'changed'))
+                print('%s: %s' % (f, 'contains this edit; %s saved as a kept change' % ('would be' if a.check else 'now') if todo[f] is None else 'would change' if a.check else 'changed'))
             for w in palettes(clone, edits):
                 print('LOOK: ' + w)
             if a.check or not todo:
@@ -613,12 +613,13 @@ def main():
         raise SystemExit('%s\nNothing was changed.' % e)
     except (AttributeError, TypeError, ImportError) as e:
         raise SystemExit('This clone\'s tools are not a version that this script supports (%s). It supports version 1.0 of the decompilation, released on 2026-12-19. Nothing was changed.' % e)
-    print('\n%d file(s) changed and kept in %s/, so that ./configure puts them back.' % (len(todo), KEPT))
+    print('\n%d file(s) changed and saved as kept changes in %s/, so that ./configure reapplies them.' % (len(todo), KEPT))
     if safe:
-        print('Your own versions of what it replaced, and of the changes you had kept for it, are in %s' % os.path.abspath(safe))
+        print('Your previous versions of the replaced files, and their kept changes, are in %s' % os.path.abspath(safe))
     print('To build the changed ROM:\n  ninja                                       (it ends with FAILED, because the ROM no longer matches the original: that is expected)\n  python3 tools/n64crc.py build/eltail.jp.z64     (updates the checksum in the ROM header)')
     if edits.get('builds'):
-        print('If your clone holds nothing but what the ROM you had open in Eltale Asset Explorer held, plus these edits, it builds the same ROM as the application:\n  SHA-1 %s' % edits['builds'])
+        print('If your clone contained no changes other than those already in the ROM you edited in Eltale Asset Explorer, it now builds the same ROM as the application\n'
+              '(after ninja and python3 tools/n64crc.py build/eltail.jp.z64):\n  SHA-1 %s' % edits['builds'])
 
 
 if __name__ == '__main__':

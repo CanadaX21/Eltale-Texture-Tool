@@ -1,10 +1,11 @@
-"""The game's textures and palettes as files, and edited files back into a new copy of the ROM: the page's app/images.js and app/colours.js in Python,
-with the same rules and the same words (tests/test_images.py compares them).
+"""Textures and palettes as files: export, and building a new ROM from edited files. This is the Python counterpart of the browser's
+app/images.js and app/colours.js, with the same rules and the same messages (tests/test_images.py compares them).
 
-Every file is one of the decompilation's: a texture or palette that it keeps as an image, at the same path under assets/ and with the same content (size,
-bit depth, colour type, palette and pixels) as its ./configure writes. An edited file is read back by the rules of the decompilation's
-tools/image_converter.py. What exists comes from the catalogue: the one this application comes with (app/catalogue.js), or the one a build of the
-decompilation wrote for its ROM. Whom a file belongs to comes from the catalogue's index (game_index.py). docs/TECHNICAL.md has the whole of it.
+Each file corresponds to a texture or palette that the decompilation stores as an image, at the same path under assets/ and with the
+same content (dimensions, bit depth, colour type, palette and pixels) that its ./configure extracts. An edited file is converted back
+by the rules of the decompilation's tools/image_converter.py. The list of assets comes from a catalogue: the one bundled with the
+application (app/catalogue.js), or the one a decompilation build wrote for its ROM. What each file belongs to comes from the
+catalogue's index (game_index.py). docs/TECHNICAL.md describes the rules in full.
 """
 import hashlib, json, math, os, re
 
@@ -142,7 +143,7 @@ def check_catalogue(cat, shipped):
     if cat.get('original_rom_sha1') != JP_SHA1:
         raise CatalogueError('This catalogue describes another game (its original ROM has SHA-1 %s). Asset Explorer supports only Eltale Monsters (Japan).' % cat.get('original_rom_sha1'))
     if cat.get('problems') is not None and not isinstance(cat['problems'], list):
-        raise CatalogueError('This catalogue is damaged: its list of problems.')
+        raise CatalogueError('This catalogue is damaged: its list of problems is not valid.')
     known, others = past_reads(cat['problems'], shipped) if cat.get('problems') else ([], [])
     if others:
         raise CatalogueError('The build that wrote this catalogue reported %d problem(s), so the catalogue cannot be used. The first: %s' % (len(others), others[0]))
@@ -154,13 +155,13 @@ def check_catalogue(cat, shipped):
               and all(isinstance(a.get(k), dict) for k in ('original', 'build', 'format'))
               and all(isinstance(a[layer].get(k), str) for layer in ('original', 'build') for k in ('rom', 'size', 'sha1')))
         if not ok:
-            raise CatalogueError('This catalogue is damaged: asset %s.' % (a.get('id') if isinstance(a, dict) else '?'))
+            raise CatalogueError('This catalogue is damaged: asset %s is not valid.' % (a.get('id') if isinstance(a, dict) else '?'))
         seen.add(a['id'])
     # the bytes that a list or table reads and no asset holds, each range with its hash (the decompilation's catalogue, `unheld`)
     for r in cat['references']:
         un = r.get('unheld') if isinstance(r, dict) else None
         if not isinstance(r, dict) or un is not None and not (isinstance(un, list) and all(isinstance(u, dict) and all(isinstance(u.get(k), str) for k in ('rom', 'size', 'sha1')) for u in un)):
-            raise CatalogueError('This catalogue is damaged: a reference of %s.' % (r.get('asset') if isinstance(r, dict) else '?'))
+            raise CatalogueError('This catalogue is damaged: a reference from %s is not valid.' % (r.get('asset') if isinstance(r, dict) else '?'))
     check_index(cat)
     return known
 
@@ -340,9 +341,9 @@ def rgba_of(img):
     """the image's pixels as 8-bit RGBA, as tools/image_converter.py reads them (rgba_pixels), or Refused with its words"""
     n, s = img.w * img.h, img.samples
     if img.depth == 16:
-        raise Refused('16-bit samples; save the image with 8 bits per sample')
+        raise Refused('16-bit samples; save it with 8 bits per sample')
     if img.sbit is not None and min(img.sbit) < 8:
-        raise Refused('an sBIT chunk that declares %s significant bits, which changes how the samples are interpreted; save the image with 8-bit samples and no sBIT chunk'
+        raise Refused('an sBIT chunk of %s significant bits, which would change what its samples mean; save it with full 8-bit samples and no sBIT chunk'
                       % '/'.join(str(v) for v in img.sbit))
     if img.type == 3:
         entries = len(img.plte) // 3
@@ -350,11 +351,11 @@ def rgba_of(img):
         for i in range(n):
             k = s[i]
             if k >= entries:
-                raise Refused('pixel (%d, %d) uses index %d, but the palette has only %d entries' % (i % img.w, i // img.w, k, entries))
+                raise Refused('pixel (%d, %d) has index %d, beyond its %d palette entries' % (i % img.w, i // img.w, k, entries))
             out.append((img.plte[3 * k], img.plte[3 * k + 1], img.plte[3 * k + 2], img.trns[k] if img.trns and k < len(img.trns) else 255))
         return out
     if img.depth != 8:
-        raise Refused('greyscale with %d bits per sample; save the image with 8 bits per sample' % img.depth)
+        raise Refused('greyscale with %d bits per sample; save it with 8' % img.depth)
     t = img.trns
     key = ((t[0] << 8 | t[1],) if t and img.type == 0 and len(t) >= 2 else
            (t[0] << 8 | t[1], t[2] << 8 | t[3], t[4] << 8 | t[5]) if t and img.type == 2 and len(t) >= 6 else None)
@@ -405,15 +406,15 @@ def warnings(conv, px):
 def convert(conv, img):
     """(texels, notes) that image_converter.py writes for this image in this format, or Refused with its words"""
     if conv in ('ia4', 'i4', 'ci4') and img.w % 2:
-        raise Refused('%d pixels wide; %s stores two texels per byte, so the width must be even' % (img.w, conv))
+        raise Refused('%d pixels wide; %s puts two texels in a byte, so the width must be even' % (img.w, conv))
     if conv in ('ci4', 'ci8'):
         if img.type != 3:
-            raise Refused('not an indexed-colour image; %s reads its texels from the palette indices' % conv)
+            raise Refused('not a palette image; %s takes its texels from the palette indices' % conv)
         if conv == 'ci8':
             return bytes(img.samples), {}
         for i, v in enumerate(img.samples):
             if v > 15:
-                raise Refused('pixel (%d, %d) uses index %d; ci4 allows indices 0 to 15' % (i % img.w, i // img.w, v))
+                raise Refused('pixel (%d, %d) has index %d; ci4 holds 0 to 15' % (i % img.w, i // img.w, v))
         return nibbles(img.samples), {}
     px = rgba_of(img)
     v = [TEXEL[conv](*p) for p in px]

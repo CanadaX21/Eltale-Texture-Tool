@@ -44,9 +44,9 @@ No game data is distributed with the application. You need your own legally obta
    their width or height. You can also copy the whole export and edit within the copy: unchanged files have no effect.
 3. **Drag your folder onto `Drop folder here to build.bat`.** It writes `my_mod.z64` next to the folder, ready to play.
 
-To make further changes, edit your folder and drag it onto the file again. The helper remembers the ROM from step 1; if that
-ROM is no longer there, it looks next to your folder and then asks you for it, and it always verifies that it has the correct
-ROM.
+To make further changes, edit your folder and drag it onto `Drop folder here to build.bat` again. The helper remembers the
+ROM from step 1; if that ROM is no longer there, it looks next to your folder and inside it, and otherwise asks you for it.
+It always verifies that it has the correct ROM.
 
 A path that contains `&` can prevent drag and drop from working. In that case, rename the folder or use the commands below.
 Drag and drop supports the original ROM only; for a ROM built from the decompilation, use the commands with `--catalogue`.
@@ -83,12 +83,12 @@ python path/to/python/build_rom.py my_mod --rom "my rom.z64" --out my_mod.z64
 This writes `my_mod.z64` and a report beside it, `my_mod.z64.report.txt`. Every build starts again from the ROM you specify, so
 `my_mod` contains your entire modification, and building again produces the same ROM. Your ROM file is never modified.
 
-## Your folder is your modification
+## Folders of edits
 
 A folder of edits contains the files you changed, at their paths from `assets/` downwards, and the `colours.json` file that the
 browser application writes when you change a colour. The command-line version applies `colours.json` but cannot create it;
-every `colours.json` in the folder is applied, as in the browser application. The browser application's working folder keeps
-exactly such a folder, `edits/`, which you can build here unchanged.
+every `colours.json` in the folder is applied, as in the browser application. The `edits/` directory of the browser application's working folder has
+this structure, so you can pass it to `build_rom.py` unchanged.
 
 - `--strict`: reject an image that contains a colour outside its palette, instead of mapping it to the nearest palette colour.
 - `--all-copies`: also write each change to identical copies of the image elsewhere in the ROM.
@@ -99,7 +99,7 @@ exactly such a folder, `edits/`, which you can build here unchanged.
 - **A file is identified by its path:** the path must end with the path of a texture or palette in the decompilation, as
   exported. The filename alone is not enough.
 - **The width and height must remain as exported.**
-- **A file is converted by the decompilation's rules** (its `tools/image_converter.py`), so it produces the same bytes there.
+- **A file is converted by the decompilation's rules** (its `tools/image_converter.py`), so it produces the same ROM data as in the decompilation.
 - **A colour-indexed texture** keeps its palette. An indexed-colour PNG with the palette it was exported with supplies its
   palette indices exactly. Any other image is matched by colour: a colour outside the palette is mapped to the nearest one, and
   the report counts those pixels; `--strict` rejects the file instead.

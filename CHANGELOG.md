@@ -7,13 +7,14 @@ is no longer needed. Exported files, edits and colour changes made with 3.0.0 re
 the same ROM.
 
 **Corrections**
-- NPC animations that the game's code never plays are now marked **not played**, as monster animations already were. The
-  decompilation shows that every call that sets an NPC's animation is in the main program, and that 177 of the 466 entries in
-  the NPCs' animation tables are never set. The documentation previously stated that such animations could not be identified.
-- The Textures tab now explains the colour rows shown for a full-colour texture drawn under a primitive colour other than
-  white, as it already did for greyscale textures. The technical reference describes when those rows appear.
-- A colour in a display list that the decompilation keeps as raw data now carries its reason: the decompilation stores such
-  lists as raw data because no known code draws them, so a change there may have no visible effect in the game.
+- NPC animations that the game's code never selects are now marked **not played**, as monster animations already were.
+  According to static analysis of the decompilation, every call that sets an NPC's animation is in the game's resident main
+  code, and 182 of the 466 entries in the NPCs' animation tables are never selected. The documentation previously stated that
+  such animations could not be identified.
+- The Textures tab now explains the colour controls shown for a full-colour texture drawn under a primitive colour other than
+  white, as it already did for greyscale textures. The technical reference describes when those controls appear.
+- Colours that cannot be transferred to the decompilation because their display list is stored as raw data now show the
+  reason: no known code draws such lists, so a change there may have no visible effect in the game.
 - The technical reference no longer states that scripted scenes move NPCs. Wandering NPCs move, and the ending places NPCs of
   its own; the viewer shows each NPC at its recorded position.
 - The `colours.json` example in the technical reference now identifies the display list it refers to.
@@ -29,27 +30,33 @@ the same ROM.
 - The interface text, the build report, the error messages and the command-line help have been rewritten in plain technical
   language. The browser application and the command-line version still produce identical reports and messages.
 - The option **Refuse colours not in the palette** is now **Reject colours outside the palette**.
-- The zip that **Save for the decompilation** creates now contains `README.txt`.
+- The README in the zip that **Save for the decompilation** creates is now named `README.txt`, has been rewritten, and
+  includes the build steps.
 - The credits now refer to the decompilation's `CREDITS.md`.
 
-**Removed**
-- Code that recognised the files, folders and browser storage of earlier versions. A PNG whose path matches no texture or
-  palette is still rejected by name, and files of your own in a working folder are left untouched.
+**Unsupported files**
+- Unsupported files are handled more simply: a PNG whose path matches no texture or palette is rejected with a message that
+  names it, other files in a folder of edits are ignored, and files of your own in a working folder are left untouched.
 
-## 3.0.0: Eltale Asset Explorer, on the decompilation's files
+## 3.0.0: First release of Eltale Asset Explorer
 
 The first release of Eltale Asset Explorer: a browser application, with a command-line version, for exploring and modifying
 the assets of Eltale Monsters. Its exported files use the same filenames, directory structure and formats as the Eltale
 decompilation.
 
+**Viewing**
+- Every model in the game with its animations: Brian, the 67 monsters, the 8 bosses and 141 NPC models.
+- All 36 maps and their 258 rooms, with sky, fog, doors and the NPCs and bosses the game places in them.
+- Export of models and rooms as glTF or OBJ, of animations as GIF, and of the view as PNG.
+
 **Exporting and editing**
-- Every texture, and every palette that the decompilation stores as an image, is exported as the decompilation's file, at the
-  same path under `assets/` (`assets/actors/monsters/were_hare/tex_073.rgba16.png`) and with the same content: the same
+- Every texture, and every palette that the decompilation stores as an image, is exported with the decompilation's filename, at the same path under `assets/` (`assets/actors/monsters/were_hare/tex_073.rgba16.png`) and with the same content: the same
   dimensions, PNG colour type, palette and pixels. Copying an unmodified export into a clone of the decompilation leaves the
   resulting ROM unchanged.
-- An edited file is converted by the decompilation's own rules (its `tools/image_converter.py`), so it produces the same bytes
-  in both. The colour of a painted pixel is rounded as there (each channel keeps its top 5 bits; greyscale uses the Rec. 709
-  luma), and every pixel is converted, including transparent ones. A PNG that breaks the PNG specification is rejected by name.
+- An edited file is converted with the rules of the decompilation's `tools/image_converter.py`, so both produce the same
+  bytes. Pixel colours are rounded the same way (each channel keeps its top 5 bits; greyscale uses the Rec. 709 luma), and
+  every pixel is converted, including transparent ones. A PNG that breaks the PNG specification is rejected with a message
+  that names it.
 - A file is identified by its path. The Textures tab shows how a model draws a stored file, and indicates when it draws the
   file differently from how it is stored.
 - The 205 palette images are exported for inspection; they cannot be changed in the application.
@@ -72,7 +79,7 @@ decompilation.
 - ROMs built from the decompilation open with their catalogue, and their colours can be changed and built as on the original
   ROM.
 - One search covers every character, monster, map and texture, in English or Japanese, and the names of characters, monsters,
-  bosses, items and maps, and of each animation, are the decompilation's.
+  bosses, items and maps, and of each animation, come from the decompilation's index.
 - The bundled catalogue is that of version 1.0 of the decompilation, and catalogues of version 1.0 or later (schema 3, with the
   index) are accepted.
 
