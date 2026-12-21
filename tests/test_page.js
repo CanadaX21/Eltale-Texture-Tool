@@ -2,8 +2,9 @@
 // and compare it byte for byte with the command-line tool's. Then what an earlier version left behind: a working folder and the browser's own storage,
 // each refused or offered back as it is, never read as edits.
 //
-//   ELTALE_ROM=<your ROM> deno run -A tests/test_page.js
+//   ELTALE_ROM=<your ROM> deno run -A tests/test_page.js [FOLDER]
 //
+// FOLDER: the application to check, such as an unpacked release ZIP (its page, app/ and python/); by default this repository's.
 // Part A runs from file:// with no folder chosen: browser storage and downloads. Part B runs over a local server with the browser's private folder
 // standing in for the folder a person chooses, because a headless browser cannot answer the folder dialog. Output stays in tests/out/page.
 import { launch, serve, checker, sleep } from './lib/browser.js';
@@ -11,14 +12,15 @@ import { REPO, romPath, loadApp, fresh, python, same, walk, csv } from './lib/se
 
 const I = await loadApp();
 const ROM_PATH = romPath(), OUT = fresh('page'), rom = Deno.readFileSync(ROM_PATH);
+const APPDIR = Deno.args[0] ? Deno.args[0].replaceAll('\\', '/').replace(/\/$/, '') : REPO;      // the page and python/ under test
 I.use(rom);
 const check = checker();
-const PAGE = 'file:///' + encodeURI(REPO.replace(/^\//, '') + '/Eltale Asset Explorer.html') + '?nopicker=1';
+const PAGE = 'file:///' + encodeURI(APPDIR.replace(/^\//, '') + '/Eltale Asset Explorer.html') + '?nopicker=1';
 const PORT = 9350, HTTP = 9351;
 
 // ---- what the command-line tool says
 const pyx = OUT + '/py_export';
-let r = python([REPO + '/python/export_images.py', ROM_PATH, '--out', pyx]);
+let r = python([APPDIR + '/python/export_images.py', ROM_PATH, '--out', pyx]);
 if (!r.ok) throw new Error(r.err);
 const manifest = csv(Deno.readTextFileSync(pyx + '/manifest.csv'));
 const owned = name => manifest.filter(m => m.used_by.split('; ').includes(name)).map(m => m.path).sort();
@@ -36,13 +38,13 @@ async function prepare(path) {
     Deno.writeFileSync(OUT + '/My painting.png', paintedPng);
     Deno.mkdirSync(pyMod + '/' + row.path.slice(0, row.path.lastIndexOf('/')), { recursive: true });
     Deno.writeFileSync(pyMod + '/' + row.path, paintedPng);
-    const p = python([REPO + '/python/build_rom.py', pyMod, '--rom', ROM_PATH, '--out', OUT + '/python.z64']);
+    const p = python([APPDIR + '/python/build_rom.py', pyMod, '--rom', ROM_PATH, '--out', OUT + '/python.z64']);
     if (!p.ok) throw new Error(p.err);
     pythonRom = Deno.readFileSync(OUT + '/python.z64');
     pythonReport = Deno.readTextFileSync(OUT + '/python.z64.report.txt').replaceAll('\r\n', '\n');
 }
 
-const server = serve(REPO, HTTP);
+const server = serve(APPDIR, HTTP);
 const b = await launch(OUT, PORT);
 const viewHash = `(() => { const c = document.querySelector('#gl'); return c.toDataURL().length + ':' + c.toDataURL().slice(-400); })()`;
 const status = () => b.text('#status');
@@ -186,12 +188,12 @@ try {
     const sites = new Set(diffs.filter(i => i >= 0x1000).map(i => i - 4 - (coloured[i - 4] === 0xFA ? 0 : coloured[i - 5] === 0xFA ? 1 : 2)));
     check(diffs.length > 0 && [...sites].every(o => rom[o] === 0xFA && coloured[o + 4] === 0x10 && coloured[o + 5] === 0xA0 && coloured[o + 6] === 0x40), `the ROM changes only those colour commands: ${sites.size} of them`);
     Deno.writeFileSync(OUT + '/coloured.z64', coloured);
-    check(python([REPO + '/python/n64crc.py', OUT + '/coloured.z64']).out.includes('OK'), 'and its header checksum is right');
+    check(python([APPDIR + '/python/n64crc.py', OUT + '/coloured.z64']).out.includes('OK'), 'and its header checksum is right');
     // the same colours, from the page's colours.json, through the command-line tool
     const colours = await b.js(`(async () => { const q = indexedDB.open('eltale-asset-explorer'); const db = await new Promise(ok => { q.onsuccess = () => ok(q.result); }); return await new Promise(ok => { const g = db.transaction('settings').objectStore('settings').get('colours'); g.onsuccess = () => { db.close(); ok(g.result); }; }); })()`);
     Deno.mkdirSync(OUT + '/py_colours', { recursive: true });
     Deno.writeTextFileSync(OUT + '/py_colours/colours.json', JSON.stringify(colours));
-    r = python([REPO + '/python/build_rom.py', OUT + '/py_colours', '--rom', ROM_PATH, '--out', OUT + '/python_colours.z64']);
+    r = python([APPDIR + '/python/build_rom.py', OUT + '/py_colours', '--rom', ROM_PATH, '--out', OUT + '/python_colours.z64']);
     check(r.ok && same(Deno.readFileSync(OUT + '/python_colours.z64'), coloured), 'the command-line tool builds the same ROM from the page\u2019s colours.json');
     for (let i = 0; i < 20 && await b.js(`document.querySelector('#editList button') !== null && document.querySelector('#editList button').textContent === '×'`); i++) { await b.click('#editList button'); await sleep(250); }
     check(await b.until(`document.querySelector('#tabEdits').textContent === 'Edits'`, 8000), 'taking the colours out leaves nothing to build');
@@ -244,12 +246,12 @@ try {
     await b.click('#buildRom');
     await b.until(`document.querySelector('#status').textContent.startsWith('Built')`, 15000);
     Deno.writeFileSync(pyMod + '/' + row.path, otherPng);
-    r = python([REPO + '/python/build_rom.py', pyMod, '--rom', ROM_PATH, '--out', OUT + '/python2.z64']);
+    r = python([APPDIR + '/python/build_rom.py', pyMod, '--rom', ROM_PATH, '--out', OUT + '/python2.z64']);
     check(r.ok && await b.js(read('build/my_mod.z64')) === I.sha1(Deno.readFileSync(OUT + '/python2.z64')), 'changed behind its back, the page reads it again: the next ROM is the command-line tool\u2019s again');
     // the folder's edits are a folder the command-line tool builds from
     const edits = await b.js(`(async () => { const out = []; const walk = async (d, p) => { for await (const [n, h] of d.entries()) { if (h.kind === 'directory') await walk(h, p + n + '/'); else out.push([p + n, [...new Uint8Array(await (await h.getFile()).arrayBuffer())]]); } }; await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle('edits'), ''); return out; })()`);
     for (const [p, bytes] of edits) { Deno.mkdirSync(OUT + '/folder_edits/' + p.slice(0, p.lastIndexOf('/') + 1), { recursive: true }); Deno.writeFileSync(OUT + '/folder_edits/' + p, Uint8Array.from(bytes)); }
-    r = python([REPO + '/python/build_rom.py', OUT + '/folder_edits', '--rom', ROM_PATH, '--out', OUT + '/python3.z64']);
+    r = python([APPDIR + '/python/build_rom.py', OUT + '/folder_edits', '--rom', ROM_PATH, '--out', OUT + '/python3.z64']);
     check(r.ok && same(Deno.readFileSync(OUT + '/python3.z64'), Deno.readFileSync(OUT + '/python2.z64')), 'the edits folder, as it is, builds the same ROM with build_rom.py');
 
     check(b.errors.length === 0, 'no errors on the page' + (b.errors.length ? ': ' + b.errors.slice(0, 3).join(' | ') : ''));
