@@ -4,16 +4,18 @@ Version 3.0.1
 
 Eltale Asset Explorer is a browser application for exploring and modifying the assets of Eltale Monsters, the expanded
 Japanese release of Quest 64 for the Nintendo 64. It displays every model in the game with its animations, and every room,
-shows which characters
-and objects use each texture, exports textures and palettes, and lets you replace textures and change the colours the game
-draws them in. Each change appears on the model immediately, and when you are finished, Asset Explorer builds a new ROM that
-you can play. It runs from a single HTML file and requires no installation.
+shows which characters and objects use each texture, exports textures and palettes, and lets you replace textures and change
+the colours the game draws them in. Each change appears on the model immediately, and when you are finished, Asset Explorer
+builds a new ROM that you can play. It runs from a single HTML file and requires no installation.
 
-Asset Explorer works with the **original Japanese ROM** and with ROMs built from the
-[Eltale decompilation](https://github.com/CanadaX21/Eltale), the reconstructed source code of the game. Exported textures
-and palettes use the same filenames, directory structure and formats as the decompilation, so an edited file can be transferred to the decompilation unchanged, and the decompilation builds the same ROM from it as Asset
-Explorer does. You do not need the
-decompilation to use Asset Explorer: your ROM is enough.
+You can use Asset Explorer with an original Japanese Eltale Monsters ROM or a ROM built from the [Eltale
+decompilation](https://github.com/CanadaX21/Eltale). If you're using a custom build, you'll also need the asset catalogue
+generated from that build.
+
+Exported textures and palettes follow the same file formats and directory structure as the decompilation. This allows you to
+transfer your edits directly into the source project and incorporate them into your own builds.
+
+You don't need the decompilation to explore or modify the original ROM.
 
 No game data is distributed with the application. You need your own legally obtained copy of the game.
 
@@ -43,7 +45,7 @@ decompilation is not stored: open it with its catalogue each time.
 
 Browsing, viewing and exporting do not modify your ROM and do not create edits.
 
-- **Models:** Brian, the 67 monsters, the 8 bosses and 141 NPC models, with their animations at the game's playback speed. Use
+- **Models:** Brian, the 67 monsters, the 8 bosses and 141 NPC models, with their animations. Use
   the **Show** dropdown to filter the list of models. Monsters are grouped by the area where you first meet them, in the order of a Quest 64 walkthrough.
 - **Maps:** all 36 maps and their 258 rooms in story order, with the sky, the fog, the doors and their destinations, and the
   NPCs and bosses at the positions where the game places them.
@@ -63,8 +65,13 @@ Animations that the game's code never plays are marked **not played**. For monst
 animation table to which the decompilation's index assigns no role. For NPCs, the decompilation shows that every call that
 sets an NPC's animation is in the game's resident main code, not in an overlay or event script, and that those calls select
 only the standing animation, the walking or turning animation, and the talk animation named in an NPC's record. The other 182
-of the 466 entries in the NPCs' animation tables are never selected. These labels rest on static analysis of the
-decompilation, not on observing every scene.
+of the 466 entries in the NPCs' animation tables are never selected. These labels rest on static analysis of the decompilation, not on observing every scene.
+
+Animations play at the rate that the game's code sets for them. Some rates depend on conditions in the running game: Brian's
+walk and run follow the analog stick, and monsters walk and react at a slower rate in boss battles. For these, the viewer
+uses a fixed representative rate and notes the game's behaviour beside the animation. An animation that the game never plays
+has no rate of its own; for monsters, one with the same length as the walk or hit animation is shown at the walk rate, marked
+as an assumption. The rates are listed in [TECHNICAL.md](docs/TECHNICAL.md#models-and-animation).
 
 The search box finds characters, monsters, maps and textures by English or Japanese name, location, directory, filename or
 ROM offset. Drag to orbit, right-drag or Shift-drag to pan, and scroll to zoom. To fly, use W, A, S and D or the arrow keys,
@@ -88,12 +95,14 @@ A texture is an image that the game maps onto the triangles of a model or a room
 ## Changing a colour
 
 Some textures in Eltale Monsters store only brightness values, and the game applies colour separately when it draws the
-model. Brian's hair, for example, uses a greyscale I4 texture (4-bit intensity; see [Exported files](#exported-files)), and a `gsDPSetPrimColor` command in his head's display list
-supplies the brown you see in the game. The graphics processor multiplies each texel by that *primitive colour* (and by the
-model's lighting), so the texture determines the pattern and the command determines the colour.
+model. Brian's hair, for example, uses a greyscale I4 texture (4-bit intensity; see [Exported files](#exported-files)), and a
+`gsDPSetPrimColor` command in his head's display list supplies the brown you see in the game. The graphics processor
+multiplies each texel by that *primitive colour* (and by the model's lighting), so the texture determines the pattern and
+shading and the command determines the colour.
 
-Editing such a texture changes the shape and shading of the hair, but any colour you add to the PNG is discarded when the
-texture is converted back to its greyscale format. To change the colour, select the texture in the Textures tab: when a
+Editing such a texture changes the pattern and shading drawn across the hair, but not the hair's shape: the shape comes from
+the model's geometry, its vertices and triangles, which Asset Explorer does not edit. Any colour you add to the PNG is
+discarded when the texture is converted back to its greyscale format. To change the colour, select the texture in the Textures tab: when a
 display list colours it, the texture details list those colours. Choose a new one and the model updates immediately. **Undo**, beside
 a changed colour, restores it, and the Edits tab lists changed colours together with your textures. The colour controls also
 appear for a full-colour texture when the colour combiner (the stage of the graphics processor that mixes texture, vertex and

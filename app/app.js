@@ -592,7 +592,7 @@
         add('Entry', hex(current.entryAddr));
         add('Parts table', hex(model.entry.partsAddr));
         add('Frames', model.entry.frames);
-        add('Game rate', '×' + current.rate + (current.rateNote ? ' (' + current.rateNote + ')' : ''));
+        add('Playback rate', '×' + current.rate + (current.rateNote ? ' (' + current.rateNote + ')' : ''));
         add('Bones', model.entry.count);
     }
 

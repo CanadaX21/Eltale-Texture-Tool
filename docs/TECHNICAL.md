@@ -139,18 +139,18 @@ attacks run create visual effects but never change its animation, so an animatio
 "not played" for bosses as well: Beigis's animations 7 and 8, for example.
 
 **Playback rates.** Each animation has a playback rate: `AdvanceAnimation` advances the frame by the rate on each tick (and the
-total frame counter by 1), and frame counts assume that rate, so a 700-frame walk at rate 10 takes 70 ticks. The
-`SetAnimation` calls give these rates:
+total frame counter by 1), and frame counts assume that rate, so a 700-frame walk at rate 10 takes 70 ticks. The `SetAnimation` calls set the rates in the game. Where a rate depends on conditions while the game runs, the viewer uses
+one fixed rate and shows the game's behaviour beside the animation:
 
-| Animation | Rate |
-|---|---|
-| Monster walk and hit | 10 (1 in a boss battle, `gBattleState & 0x100`) |
-| Other monster animations | 1 |
-| Brian's walk and run | set from the analog stick as `want * 14 + 3`, where `want` is the requested speed: 3 to 24 when walking and up to 31 when running; the viewer uses 10 for the walk and 31 for the run |
-| Brian's other animations | 1, except that the walk through a door is animation 1 at rate 10 |
-
-A monster animation that is not played but has the length of its walk or hit animation is also shown at rate 10, marked as an
-assumption.
+| Animation | Rate in the game | Rate in the viewer |
+|---|---|---|
+| Monster walk and hit | 10, or 1 in a boss battle (the boss-battle flag, `gBattleState & 0x100`) | 10, noted "1 in boss battles" |
+| Other monster animations | 1 | 1 |
+| Monster animations that are never played | none | 10 if the animation has the length of the walk or hit animation, marked as assumed from its length; otherwise 1 |
+| Brian's walk | set from the analog stick as `want * 14 + 3`, where `want` is the requested speed: 3 to 24 | 10 |
+| Brian's run | the same formula, up to 31 | 31 |
+| Brian's other animations | 1, except that the walk through a door is animation 1 at rate 10 | 1 |
+| Boss and NPC animations | 1 | 1 |
 
 ## NPCs
 
@@ -426,8 +426,8 @@ colour-indexed image is transferred as palette indices, so a hash of its palette
 **Export glTF** saves a single `.glb` file with its textures embedded. **Export OBJ** saves a zip of `.obj`, `.mtl` and PNG
 files. Nothing is uploaded. A file made from the ROM contains game data, so do not distribute it.
 
-- **Skeleton and animation.** A model's `.glb` has a real skeleton and every animation, baked at the frames the game displays,
-  one every 1/30 s (so a walk at rate 10 keeps every tenth frame). Bones sit at the game's pivots and follow its hierarchy, so
+- **Skeleton and animation.** A model's `.glb` has a real skeleton and every animation, baked at the viewer's playback
+  rates ([Playback rates](#models-and-animation)), one frame every 1/30 s, so a walk at rate 10 keeps every tenth frame. Bones sit at the game's pivots and follow its hierarchy, so
   each part's rotation and scale reproduce the game's. **In place** applies to the export as it does on screen. Models are
   exported at the game's scale, so a monster fits an exported room.
 - **Changing part tables.** A model's part table can change between animations: parts appear and disappear, pivots move, and 7
@@ -478,13 +478,14 @@ uses the depth compare, depth update and decal offset that the game sets for it;
 **Transparent** removes the background, and **Save PNG** keeps the transparency. **Forget saved ROM** deletes the copy of the
 ROM that the application stores in the browser; the copy never leaves the computer.
 
-**Export GIF** saves one loop of the animation at the game's rate multiplied by the chosen speed, at 320 x 240, 480 x 360 or
+**Export GIF** saves one loop of the animation at the viewer's playback rate multiplied by the chosen speed, at 320 x 240, 480 x 360 or
 640 x 480, optionally with a transparent background (GIF supports only fully transparent or opaque pixels, so edges are
 hard). It keeps your camera, and the GIF keeps the window's horizontal field of view even when it is narrower than the window. The whole loop uses one
 256-colour palette. GIF export is available for models only.
 
 **Playback.** Loop is on by default. When it is off, an animation plays once and stops at frame 0; Play starts it again, and
-selecting another animation plays that one. Animations play at the game's rate, so a walk at rate 10 shows every tenth frame
+selecting another animation plays that one. Animations play at the viewer's playback rates (see [Models and animation](#models-and-animation)), so a walk at rate 10
+shows every tenth frame
 (of 200 frames, the last one shown is 190); the slider reaches every frame. The game itself never stops an animation: when one
 ends, it plays the next one it was given, usually the idle. Turning Loop off is a way to examine one animation.
 

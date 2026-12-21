@@ -18,6 +18,9 @@ the same ROM.
 - The technical reference no longer states that scripted scenes move NPCs. Wandering NPCs move, and the ending places NPCs of
   its own; the viewer shows each NPC at its recorded position.
 - The `colours.json` example in the technical reference now identifies the display list it refers to.
+- The documentation and the Info panel now distinguish the viewer's playback rate from the game's, which for some animations
+  depends on conditions in the running game (Brian's walk and run follow the analog stick) or is inferred (animations the
+  game never plays).
 
 **Documentation and interface**
 - The README, the technical reference, the developer guide, the command-line README and the checks' README have been revised
