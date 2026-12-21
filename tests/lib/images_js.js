@@ -42,7 +42,7 @@ if (cmd === 'export') {
         try {
             const { texels, notes } = I.convert(fmt, await I.readPng(Deno.readFileSync(`${dir}/${name}.png`)));
             res = `ok ${I.sha1(texels)} ${Object.entries(notes).map(([k, v]) => `${v} pixel(s) ${k.slice('pixels '.length)}`).join('|')}`;
-        } catch (e) { if (!(e instanceof I.Refused)) throw e; res = e.message.startsWith('not a PNG that can be read') ? 'refused unreadable' : 'refused ' + e.message; }
+        } catch (e) { if (!(e instanceof I.Refused)) throw e; res = e.message.startsWith('not a valid PNG file') ? 'refused unreadable' : 'refused ' + e.message; }
         out.push(`${name}\t${fmt}\t${res}`);
     }
     console.log(out.join('\n'));

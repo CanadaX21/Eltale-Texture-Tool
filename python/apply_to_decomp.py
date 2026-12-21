@@ -101,7 +101,7 @@ def load_edits(path):
                     raise Stop('%s in the zip is too large to be an edit' % shown(name))
                 return z.read(name)
             except KeyError:
-                raise Stop('the zip has no %s: is it one that "Save for the decompilation" made?' % shown(name))
+                raise Stop('the zip has no %s: was it saved by "Save for the decompilation"?' % shown(name))
             except (zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError, EOFError) as e:
                 raise Stop('%s in the zip is damaged: %s' % (shown(name), e))
         try:
@@ -111,7 +111,7 @@ def load_edits(path):
         if not isinstance(e, dict) or e.get('what') != WHAT:
             raise Stop('the zip\'s %s is not a list of edits for the decompilation' % LIST)
         if e.get('version') != VERSION:
-            raise Stop('these edits are of version %s, and this script reads version %d: use the one that came with the application that made them' % (shown(e.get('version')), VERSION))
+            raise Stop('these edits use format version %s, but this script reads version %d: use the apply_to_decomp.py that came with the version of Eltale Asset Explorer that saved them' % (shown(e.get('version')), VERSION))
         pics, cols, left, base = e.get('pictures'), e.get('colours'), e.get('not_carried'), e.get('made_from')
         if not (all(isinstance(x, list) for x in (pics, cols, left)) and all(good_picture(p) for p in pics) and all(good_colour(c) for c in cols) and all(isinstance(n, dict) for n in left)
                 and isinstance(base, dict) and SHA.fullmatch(str(base.get('rom_sha1'))) and (e.get('builds') is None or SHA.fullmatch(str(e['builds'])))
@@ -140,14 +140,14 @@ def carried(png, p):
     name, (ctype, per) = shown(p['path']), FORMATS[p['format']]
     cs = chunks(png, name)
     if not cs or cs[0] != (b'IHDR', struct.pack('>IIBBBBB', p['width'], p['height'], 8, ctype, 0, 0, 0)):
-        raise Stop('%s in the zip is not the picture that its list describes: the zip is damaged or was changed' % name)
+        raise Stop('%s in the zip is not the image that its list describes: the zip is damaged or was modified' % name)
     want, d = (p['width'] * per + 1) * p['height'], zlib.decompressobj()
     try:
         raw = d.decompress(b''.join(b for k, b in cs if k == b'IDAT'), want + 1)
     except zlib.error as e:
         raise Stop('%s is a damaged PNG: %s' % (name, e))
     if len(raw) != want:
-        raise Stop('%s in the zip is not the picture that its list describes: the zip is damaged or was changed' % name)
+        raise Stop('%s in the zip is not the image that its list describes: the zip is damaged or was modified' % name)
     return cs
 
 
@@ -196,7 +196,7 @@ def colours_of(text, f):
     """[((r, g, b), their argument spans, what is drawn on either side of it)] of a list's colour commands, in their order"""
     bare = without_comments(text)
     if re.search(r'^[ \t]*#[ \t]*(if|ifdef|ifndef|elif|else)\b', bare, re.M):
-        raise Stop('%s has parts that are only built under a condition (#if): change its colours there by hand' % f)
+        raise Stop('%s contains parts that are compiled only under a condition (#if): change its colours by hand' % f)
     cs, out = commands(bare), []
     at = [i for i, c in enumerate(cs) if c[0] == 'gsDPSetPrimColor']
     for n, i in enumerate(at):
@@ -204,7 +204,7 @@ def colours_of(text, f):
         ms = [NUMBER.fullmatch(text[a:b]) for a, b in args[2:5]]
         if len(args) != 6 or not all(ms):
             line = text.count('\n', 0, cs[i][1]) + 1
-            raise Stop('%s, line %d: a colour is not written as three numbers: change the colours of this list there by hand' % (f, line))
+            raise Stop('%s, line %d: a colour is not written as three numeric values: change the colours in this display list by hand' % (f, line))
         # what a colour belongs to is what is loaded and drawn around it: from the colour before to the colour after
         near = cs[(at[n - 1] + 1 if n else 0):i] + [None] + cs[i + 1:(at[n + 1] if n + 1 < len(at) else len(cs))]
         around = tuple(c and (c[0], re.sub(r'\s+', '', bare[c[1]:c[2]]) if DRAWS.search(c[0]) else '') for c in near)
@@ -219,21 +219,21 @@ class Clone:
     def __init__(self):
         for need in (CONVERTER, KEEPER, 'eltail.jp.yaml'):
             if not os.path.isfile(need):
-                raise Stop('%s is not a clone of the decompilation (it has no %s): run this in your clone\'s folder, or give its path with --clone' % (os.getcwd(), need))
+                raise Stop('%s is not a clone of the decompilation (it has no %s): run this script in your clone\'s directory, or pass its path with --clone' % (os.getcwd(), need))
         if os.path.exists(RUNNING):
-            raise Stop('the clone\'s last ./configure was cut off (%s is still there): run it again first' % RUNNING)
+            raise Stop('the clone\'s last ./configure run was interrupted (%s still exists): run ./configure again first' % RUNNING)
         if not os.path.isfile(STATE):
-            raise Stop('the clone has no %s: run ./configure in it first, with version 1.0 of the decompilation, released on 2026-12-19, or a later one' % STATE)
+            raise Stop('the clone has no %s: run ./configure in it first, using version 1.0 of the decompilation (released on 2026-12-19) or later' % STATE)
         sys.path.insert(0, os.path.abspath('tools'))
         sys.dont_write_bytecode = True
         self.conv, self.keeper = importlib.import_module('image_converter'), importlib.import_module('asset_patches')
         self.work = tempfile.TemporaryDirectory(prefix='asset_explorer_')
         self.look()
         if not self.plan.names.path:
-            raise Stop('the clone does not say which file has which identity (assets/.files.tsv): run ./configure in it again')
+            raise Stop('the clone does not record the identity of each asset file (assets/.files.tsv): run ./configure in it again')
         moving = getattr(self.keeper, '_moving', None)
         if moving and moving('.'):
-            raise Stop('the clone is in the middle of `tools/asset_patches.py migrate --write`: run that again first')
+            raise Stop('the clone is partway through `tools/asset_patches.py migrate --write`: run that command again first')
 
     def look(self):
         """what the clone keeps, as it stands now"""
@@ -249,7 +249,7 @@ class Clone:
     def original(self, f):
         p = 'assets/.original/' + f[len('assets/'):]
         if not os.path.isfile(p):
-            raise Stop('%s: the clone has no untouched copy of it: run ./configure' % f)
+            raise Stop('%s: the clone has no unmodified copy of it: run ./configure' % f)
         return p
 
     def mine(self, f):
@@ -260,20 +260,20 @@ class Clone:
         """(what the clone keeps for this file: its untouched copy with your kept change, whether the file holds just that)"""
         key, was = os.path.normpath(f), self.state.get(f)
         if was and was.original and was.original != sha(read(self.original(f))):
-            raise Stop('%s: its untouched copy changed since the last ./configure: run that again first' % f)
+            raise Stop('%s: its unmodified copy has changed since the last ./configure run: run ./configure again first' % f)
         for k in self.mine(f):
             if k.path in self.plan.errors:
-                raise Stop('%s: your kept change %s no longer applies (%s): settle that first' % (f, k.path, self.plan.errors[k.path][1]))
+                raise Stop('%s: your kept change %s no longer applies (%s): resolve that first' % (f, k.path, self.plan.errors[k.path][1]))
             if len(k.files) > 1:
-                raise Stop('%s: your kept change %s belongs to several files now: run `python3 tools/asset_patches.py migrate --write` first' % (f, k.path))
+                raise Stop('%s: your kept change %s now applies to several files: run `python3 tools/asset_patches.py migrate --write` first' % (f, k.path))
         want = self.plan.expected(key)
         return want, self.keeper.same_content(key, want)
 
     def unkept(self, f):
         """why a file that does not hold just what is kept is left alone"""
         if self.mine(f) and self.keeper.same_content(os.path.normpath(f), self.untouched(f)):
-            return '%s: your kept change %s is not in the file: `python3 tools/asset_patches.py restore %s` puts it in, then run this again' % (f, self.mine(f)[0].path, f)
-        return ('%s has an edit that is not kept: keep it with `python3 tools/asset_patches.py save %s`, or drop it with `restore`, then run this again' % (f, f))
+            return '%s: your kept change %s is not applied to the file: run `python3 tools/asset_patches.py restore %s` to apply it, then run this script again' % (f, self.mine(f)[0].path, f)
+        return ('%s has an edit that is not kept: keep it with `python3 tools/asset_patches.py save %s`, or discard it with `restore`, then run this script again' % (f, f))
 
     def untouched(self, f):
         p = self.original(f)
@@ -287,7 +287,7 @@ class Clone:
         try:
             got = self.conv.convert(fmt, p)
         except self.conv.Refused as e:
-            raise Stop('%s: the clone\'s converter refuses it: %s' % (name, e))
+            raise Stop('%s: the clone\'s image converter rejects it: %s' % (name, e))
         return bytes(got[0] if isinstance(got, tuple) else got)
 
     def built(self, f, made_from):
@@ -303,18 +303,18 @@ def plan_picture(clone, p, png):
     """(file, its new content or None where it stays as it is, whether it still has to be kept); raises Stop with what is in the way"""
     f, name = clone.file(p['id'], p['path']), shown(p['path'])
     if not f.endswith('.%s.png' % p['format']):
-        raise Stop('%s: the clone has it in another format than the edit\'s %s' % (f, p['format']))
+        raise Stop('%s: the clone stores it in a different format from the edit\'s %s' % (f, p['format']))
     cs = carried(png, p)
     new = with_palette(cs, read(clone.original(f)), f) if p['format'].startswith('ci') else png
     if sha(clone.texels(p['format'], new, name)) != p['after']:
-        raise Stop('%s in the zip is not the picture that its list describes: the zip is damaged or was changed' % name)
+        raise Stop('%s in the zip is not the image that its list describes: the zip is damaged or was modified' % name)
     base, settled = clone.kept(f)
     had = sha(clone.texels(p['format'], base, f))
     size = struct.unpack('>II', dict(chunks(base, f)).get(b'IHDR', bytes(8))[:8])
     if had not in (p['before'], p['after']) or size != (p['width'], p['height']):
         if not settled and sha(clone.texels(p['format'], read(f), f)) in (p['before'], p['after']):
             raise Stop(clone.unkept(f))
-        raise Stop('%s holds another picture than the one the edit was made from: it is other work of yours, or the ROM you had open was not this clone\'s' % f)
+        raise Stop('%s contains a different image from the one the edit was made from: either it contains other work of yours, or the ROM you had open was not built from this clone' % f)
     if had == p['after'] or settled:
         if not settled:
             raise Stop(clone.unkept(f))
@@ -331,15 +331,15 @@ def plan_colours(clone, ident, cs, made_from):
         raise Stop('%s is not a display list' % f)
     seen, want = cs[0]['in_list'], {c['number']: c for c in cs}
     if any(c['in_list'] != seen for c in cs):
-        raise Stop('the zip\'s colours of %s do not agree with each other: it is damaged' % f)
+        raise Stop('the zip\'s colours for %s are inconsistent: the zip is damaged' % f)
     text, settled = clone.kept(f)
     have, first = colours_of(text, f), colours_of(clone.untouched(f), f)
     if len(have) != len(seen) or not all(rgb == seen[i] or i in want and rgb == want[i]['to'] for i, (rgb, _, _) in enumerate(have)):
-        raise Stop('%s sets other colours than the list the edit was made from (%d now, %d then): it is other work of yours, or the ROM you had open was not this clone\'s. Wanted: %s'
+        raise Stop('%s sets different colours from the display list the edit was made from (%d now, %d then): either it contains other work of yours, or the ROM you had open was not built from this clone. Requested: %s'
                    % (f, len(have), len(seen), '; '.join('colour %d from %s to %s' % (c['number'] + 1, c['was'], c['to']) for c in cs)))
     # the same colours in the same order, but do they colour the same? Where the list draws otherwise than the original's, only a ROM of this very clone tells
     if any(len(first) != len(have) or first[i][2] != have[i][2] for i in want) and not clone.built(f, made_from):
-        raise Stop('%s draws other things with the colours to change than the original does. Build your clone, open its ROM and catalogue in Eltale Asset Explorer and choose the colours there' % f)
+        raise Stop('%s uses the colours to be changed for different surfaces from the original. Build your clone, open its ROM and catalogue in Eltale Asset Explorer, and choose the colours there' % f)
     new, at = [], 0
     for i, (rgb, spans, _) in enumerate(have):
         if i in want and rgb != want[i]['to']:
@@ -369,12 +369,12 @@ def palettes(clone, edits):
             pic = clone.file(p['id'], p['path'])
             rel = clone.plan.names.path.get(q['id'])
             if not rel or not rel.endswith('.png'):
-                out.append('%s draws in the colours of palette %s, which the decompilation keeps among records, so its colours can\'t be compared here: '
-                           'if your clone changed that palette, look at the picture in the game' % (pic, q['id']))
+                out.append('%s is drawn with palette %s, which the decompilation stores in a record file rather than as an image, so its colours cannot be compared here: '
+                           'if your clone changed that palette, check the image in the game' % (pic, q['id']))
                 continue
             f = clone.file(q['id'], q['id'])
             if sha(clone.texels('rgba16', read(f), f)[:2 * q['colours']]) != q['sha1']:
-                out.append('%s draws in the colours of %s, which are others in this clone than in the ROM the edit was made on: look at it in the game' % (pic, f))
+                out.append('%s is drawn with the colours of %s, which differ in this clone from the ROM the edit was made from: check the image in the game' % (pic, f))
     return sorted(set(out))
 
 
@@ -399,7 +399,7 @@ def make_plan(clone, edits, pngs):
         else:
             done.append(f)
     if wrong:
-        raise Stop('%d problem(s) stop this run:\n  - %s' % (len(wrong), '\n  - '.join(wrong)))
+        raise Stop('%d problem(s) prevent this run:\n  - %s' % (len(wrong), '\n  - '.join(wrong)))
     return todo, done
 
 
@@ -418,7 +418,7 @@ def alone():
                 msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
         except OSError:
             os.close(fd)
-            raise Stop('another run of this script is at work in the clone: wait for it')
+            raise Stop('another run of this script is in progress in this clone: wait for it to finish')
         with contextlib.suppress(OSError):
             if os.path.samestat(os.fstat(fd), os.stat(LOCK)):
                 break
@@ -494,7 +494,7 @@ def put_in(clone, todo, name):
             said = [l for l in r.stdout.decode('utf-8', 'replace').splitlines() if l.strip()]
             odd = [l for l in said if not re.search(r': saved asset_patches.* (whole|\(\+\d+ -\d+ lines\))$', l)]
             if r.returncode:
-                raise Stop('the clone\'s %s did not keep the edits:\n  %s' % (KEEPER, '\n  '.join(odd or said or ['it ended with status %d' % r.returncode])))
+                raise Stop('the clone\'s %s did not save the edits:\n  %s' % (KEEPER, '\n  '.join(odd or said or ['it ended with status %d' % r.returncode])))
             for l in odd:
                 print('  ' + l)
             if len(files) > 100:
@@ -502,7 +502,7 @@ def put_in(clone, todo, name):
         clone.look()
         lost = [f for f in files if not clone.mine(f) or not clone.kept(f)[1] or todo[f] is not None and read(f) != todo[f]]
         if lost:
-            raise Stop('these files are not kept as they were written: ' + ', '.join(lost))
+            raise Stop('these files were not kept as written: ' + ', '.join(lost))
     except BaseException as e:
         on_signals(signal.SIG_IGN)          # a second Ctrl-C must not cut this short
         left = put_back(ours, rows, folders)
@@ -518,7 +518,7 @@ def put_in(clone, todo, name):
 
 
 def why(e):
-    return str(e) if isinstance(e, Stop) else 'stopped before the end' if isinstance(e, (Signalled, KeyboardInterrupt)) else '%s: %s' % (type(e).__name__, e)
+    return str(e) if isinstance(e, Stop) else 'stopped before completion' if isinstance(e, (Signalled, KeyboardInterrupt)) else '%s: %s' % (type(e).__name__, e)
 
 
 def parents(p):
@@ -564,9 +564,9 @@ def put_back(ours, rows, folders):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('edits', help='the zip that "Save for the decompilation" made in Eltale Asset Explorer')
-    ap.add_argument('--clone', default='.', help='your clone of the decompilation (default: this folder)')
-    ap.add_argument('--check', action='store_true', help='only say what it would do, and change nothing')
+    ap.add_argument('edits', help='the zip saved by "Save for the decompilation" in Eltale Asset Explorer')
+    ap.add_argument('--clone', default='.', help='your clone of the decompilation (default: the current directory)')
+    ap.add_argument('--check', action='store_true', help='report what the script would do, without changing anything')
     a = ap.parse_args()
     sys.stdout.reconfigure(errors='replace')
     try:
@@ -591,9 +591,9 @@ def main():
             for n in edits['not_carried']:
                 print('NOT CARRIED OVER (make this change in the decompilation by hand): %s: %s' % (shown(n.get('what')), shown(n.get('why'))))
             for f in sorted(done):
-                print('%s: has this edit already' % f)
+                print('%s: already contains this edit' % f)
             for f in sorted(todo):
-                print('%s: %s' % (f, 'has this edit, %s kept' % ('would be' if a.check else 'is now') if todo[f] is None else 'would change' if a.check else 'changes'))
+                print('%s: %s' % (f, 'contains this edit, which %s kept' % ('would be' if a.check else 'is now') if todo[f] is None else 'would change' if a.check else 'changed'))
             for w in palettes(clone, edits):
                 print('LOOK: ' + w)
             if a.check or not todo:
@@ -610,7 +610,7 @@ def main():
     except OSError as e:
         raise SystemExit('%s\nNothing was changed.' % e)
     except (AttributeError, TypeError, ImportError) as e:
-        raise SystemExit('This clone\'s tools are not ones that this script knows (%s). It knows version 1.0 of the decompilation, released on 2026-12-19. Nothing was changed.' % e)
+        raise SystemExit('This clone\'s tools are not a version that this script supports (%s). It supports version 1.0 of the decompilation, released on 2026-12-19. Nothing was changed.' % e)
     print('\n%d file(s) changed and kept in %s/, so that ./configure puts them back.' % (len(todo), KEPT))
     if safe:
         print('Your own versions of what it replaced, and of the changes you had kept for it, are in %s' % os.path.abspath(safe))

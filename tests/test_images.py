@@ -4,9 +4,9 @@
 
 - Export: every file from both, the same content (size, colour type, palette, transparency, pixels) and the same manifest.csv, byte for byte.
 - Export, then build from the whole export unedited: the ROM you started from, from both.
-- Edits of every kind, as folders a person makes: the same ROM, report and refusals from both. Among them what an earlier version left behind (files named
-  by a ROM offset, tints.json), which both refuse, and the folders, which they leave as they were.
-- Exporting into a folder that holds an export, of this version or of an earlier one.
+- Edits of every kind, as folders a person makes: the same ROM, report and refusals from both. Among them files that match no texture or palette, which
+  both refuse, and the folders, which they leave as they were.
+- Exporting into a folder that already contains an export, or other files.
 - Damaged and foreign catalogues: refused by both, in the same words.
 Needs Python 3 and Deno. What it writes goes to tests/out/images: it is game data.
 """
@@ -81,7 +81,7 @@ check(content(a[t['path']]) == content(IM.file_png(rom, t)), 'and the content im
 
 # ---------------------------------------------------------------- the whole export, built back
 code, said = py('build_rom.py', pyx, '--rom', ROM, '--out', os.path.join(OUT, 'roundtrip.z64'))
-check(code == 0 and open(os.path.join(OUT, 'roundtrip.z64'), 'rb').read() == rom and 'No edited pixels found' in said, 'the whole export, built back by the command-line tool: the ROM you started from')
+check(code == 0 and open(os.path.join(OUT, 'roundtrip.z64'), 'rb').read() == rom and 'No pixels were changed' in said, 'the whole export, built back by the command-line tool: the ROM you started from')
 cases = [dict(name='roundtrip', folder=pyx)]
 
 # ---------------------------------------------------------------- edits, as folders
@@ -156,8 +156,8 @@ mods = [
     ('no_game_path', [('assets/actors/monsters/were_hare/nothing.rgba16.png', IM.file_png(rom, rgb16))]),
     ('a_bare_name', [(rgb16['file'], rgba(rgb16, paint))]),
     ('twice', [(rgb16['path'], rgba(rgb16, paint)), ('again/' + rgb16['path'], rgba(rgb16, paint))]),
-    ('old_names', [('monsters/hell_hound/tex_ABA838_32x56_rgba16.png', rgba(rgb16, paint)), ('tints.json', b'{"ad74e8": [16, 160, 64]}')]),
-    ('old_colours_form', [], None, '{"format": 2, "colours": {}}'),
+    ('unknown_path', [('monsters/hell_hound/my_texture.png', rgba(rgb16, paint)), ('notes.json', b'{"mine": true}')]),
+    ('colours_other_format', [], None, '{"format": 2, "colours": {}}'),
     ('colours_unreadable', [], None, '{"format": 1, "colours": '),
     ('colours_nan', [], None, '{"format": 1, "colours": {"asset-10983:0": {"was": [NaN, 0, 0], "to": [0, 0, 0]}}}'),
     ('colour_made_from_another', [], {'format': 1, 'colours': {'asset-10983:0': {'was': [1, 2, 3], 'to': [16, 160, 64]}}}),
@@ -225,14 +225,14 @@ cases.append(dict(name='colours_format_true', folder=folder('colours_format_true
 json.dump(cases, open(os.path.join(OUT, 'cases.json'), 'w'))
 before = {x['name']: tree(x['folder']) for x in cases}
 deno('build', ROM, os.path.join(OUT, 'cases.json'), os.path.join(OUT, 'js'))
-flag = lambda line: (line.replace('(refuse colours not in the palette is ticked)', '(--strict)').replace('(also change identical copies is ticked)', '(--all-copies)')
-                     .replace('(tick also change identical copies to change it)', '(use --all-copies to change it)'))
-want_refused = {'palette_changed': 'a palette cannot be changed', 'wrong_size': 'must stay', 'damaged_png': 'not a PNG that can be read', '16_bit': '16-bit samples',
-                'no_game_path': 'no texture or palette of the game has this path', 'a_bare_name': 'no texture or palette of the game has this path',
-                'twice': 'the same file as', 'old_names': 'Texture Tool 1 and 2', 'old_colours_form': 'is not one this version reads',
-                'colours_unreadable': 'can\u2019t be read', 'colours_nan': 'can\u2019t be read', 'colour_made_from_another': 'the change was made from', 'colour_of_no_list': 'isn\u2019t a display list',
-                'strict_off_palette': 'not in its palette', 'colours_format_true': 'is not one this version reads'}
-want_refused.update({'malformed_' + k: 'not a PNG that can be read' for k in malformed})
+flag = lambda line: (line.replace('(Reject colours outside the palette is ticked)', '(--strict)').replace('(Also change identical copies is ticked)', '(--all-copies)')
+                     .replace('(tick Also change identical copies to change it)', '(use --all-copies to change it)'))
+want_refused = {'palette_changed': 'palettes cannot be edited', 'wrong_size': 'must remain', 'damaged_png': 'not a valid PNG file', '16_bit': '16-bit samples',
+                'no_game_path': 'the path matches no texture or palette in the game', 'a_bare_name': 'the path matches no texture or palette in the game',
+                'twice': 'refers to the same file as', 'unknown_path': 'the path matches no texture or palette in the game', 'colours_other_format': 'is not supported',
+                'colours_unreadable': 'cannot be read', 'colours_nan': 'cannot be read', 'colour_made_from_another': 'the change was made from', 'colour_of_no_list': 'is not a display list',
+                'strict_off_palette': 'not in the palette', 'colours_format_true': 'is not supported'}
+want_refused.update({'malformed_' + k: 'not a valid PNG file' for k in malformed})
 for x in cases:
     js = json.load(open(os.path.join(OUT, 'js', x['name'] + '.json'), encoding='utf-8'))
     args = [x['folder'], '--rom', ROM, '--out', os.path.join(OUT, 'py', x['name'] + '.z64')] + (['--strict'] if x.get('strict') else []) + (['--all-copies'] if x.get('allCopies') else [])
@@ -240,7 +240,7 @@ for x in cases:
     if 'refused' in js:
         py_lines = [l[2:] for l in said.splitlines() if l.startswith('  ')]
         js_lines = [flag(l).replace(x['folder'].replace(os.sep, '/') + '/', '') for l in js['refused']]
-        words = lambda l: re.sub(r'can\u2019t be read \(.*\)', 'can\u2019t be read (the parser\'s own words)', l).split(': ', 1)[-1]     # each JSON parser words its own error
+        words = lambda l: re.sub(r'cannot be read \(.*\)', 'cannot be read (the parser\'s own words)', l).split(': ', 1)[-1]     # each JSON parser words its own error
         same = code != 0 and [words(l) for l in py_lines] == [words(l) for l in js_lines]
         check(same and x['name'] in want_refused and want_refused[x['name']] in ' '.join(js['refused']),
               '%s: refused by both, in the same words: %s' % (x['name'], (js['refused'] or [''])[0][:150]) + ('' if same else ' | PYTHON: %s' % said.strip()[-300:]))
@@ -249,26 +249,26 @@ for x in cases:
         lines = open(got + '.report.txt', encoding='utf-8').read().splitlines() if code == 0 else []
         same = code == 0 and hashlib.sha1(open(got, 'rb').read()).hexdigest() == js['sha1'] and [flag(l) for l in js['lines']] == lines
         check(same and x['name'] not in want_refused, '%s: the same ROM and report from both: %s' % (x['name'], js['lines'][0] if js.get('lines') else js) + ('' if same else ' | PYTHON: %s' % said.strip()[-300:]))
-    check(tree(x['folder']) == before[x['name']], '%s: its folder is as it was' % x['name']) if x['name'] in ('old_names', 'old_colours_form', 'colours_unreadable') or x['name'].startswith('malformed_') else None
+    check(tree(x['folder']) == before[x['name']], '%s: its folder is as it was' % x['name']) if x['name'] in ('unknown_path', 'colours_other_format', 'colours_unreadable') or x['name'].startswith('malformed_') else None
 check(open(os.path.join(OUT, 'py', 'all_copies.z64'), 'rb').read() != open(os.path.join(OUT, 'py', 'copies.z64'), 'rb').read(), 'identical copies change only when asked')
 
 # ---------------------------------------------------------------- exporting over an export
 code, said = py('export_images.py', ROM, '--out', pyx)
-check(code != 0 and 'already holds an export' in said, 'an export again into the same folder asks for --overwrite: ' + said.strip()[:90])
-old = os.path.join(OUT, 'old_export')
-os.makedirs(os.path.join(old, 'monsters'))
-open(os.path.join(old, 'manifest.csv'), 'w').write('id,file,folder,name\n0x86F770,tex_86F770_16x1_rgba16.png,monsters,\n')
-open(os.path.join(old, 'monsters', 'tex_86F770_16x1_rgba16.png'), 'wb').write(b'mine')
-was = tree(old)
-code, said = py('export_images.py', ROM, '--out', old, '--overwrite')
-check(code != 0 and 'Texture Tool 1 or 2' in said and tree(old) == was, 'an export of Texture Tool 2 is refused, even with --overwrite, and left as it was')
+check(code != 0 and 'already contains an export' in said, 'an export again into the same folder asks for --overwrite: ' + said.strip()[:90])
+other = os.path.join(OUT, 'other_manifest')
+os.makedirs(os.path.join(other, 'textures'))
+open(os.path.join(other, 'manifest.csv'), 'w').write('id,file,folder,name\n1,my_texture.png,textures,\n')
+open(os.path.join(other, 'textures', 'my_texture.png'), 'wb').write(b'mine')
+was = tree(other)
+code, said = py('export_images.py', ROM, '--out', other, '--overwrite')
+check(code != 0 and 'are not an export' in said and tree(other) == was, 'a folder whose manifest.csv is not an export\'s is refused, even with --overwrite, and left as it was')
 mine = os.path.join(OUT, 'my_own_folder')
 os.makedirs(os.path.join(mine, 'assets', 'actors'))
 open(os.path.join(mine, 'assets', 'actors', 'my edit.png'), 'wb').write(b'mine')
 was = tree(mine)
 for extra in ([], ['--overwrite']):
     code, said = py('export_images.py', ROM, '--out', mine, *extra)
-    check(code != 0 and 'aren\'t an export' in said and tree(mine) == was, 'a folder of other files is never exported into%s, and left as it was' % (' (even with --overwrite)' if extra else ''))
+    check(code != 0 and 'are not an export' in said and tree(mine) == was, 'a folder of other files is never exported into%s, and left as it was' % (' (even with --overwrite)' if extra else ''))
 code, said = py('export_images.py', ROM, '--out', pyx, '--overwrite')
 check(code == 0 and tree(pyx) == {k: hashlib.sha1(v).hexdigest() for k, v in a.items()}, 'with --overwrite, the same export again')
 
@@ -288,7 +288,7 @@ def variant(name, change):
 variants = [
     ('schema_2', lambda c: c.update(schema=2), 'schema 2'),
     ('no_index', lambda c: (c.pop('files'), c.pop('entities')), 'no index'),
-    ('another_rom', lambda c: c.update(original_rom_sha1='0' * 40), 'another ROM'),
+    ('another_rom', lambda c: c.update(original_rom_sha1='0' * 40), 'another game'),
     ('a_problem', lambda c: c.update(problems=['something went wrong']), 'reported 1 problem'),
     ('damaged_asset', lambda c: c['assets'][3].pop('build'), 'asset'),
     ('damaged_index', lambda c: c['files'][5].update(path='../outside.png'), 'its index'),

@@ -11,8 +11,6 @@
     const JP_SHA1 = '4161b5c100ec82b0241b20ca8f81366e23564ccb', SCHEMA = 3;
     // the decompilation's image formats as its file names write them (tex_00.rgba16.png), and as the catalogue does
     const FORMATS = { rgba16: ['RGBA', 16], ia4: ['IA', 4], i4: ['I', 4], i8: ['I', 8], ci4: ['CI', 4], ci8: ['CI', 8] };
-    // how Texture Tool 1 and 2 named an exported texture: by its place in the original ROM
-    const OLD_NAME = /_[0-9A-F]{6}_\d+x\d+_[a-z]+\d+(?:_pal[0-9A-F]{6})?\.png$/;
     const hex6 = v => v.toString(16).toUpperCase().padStart(6, '0');
     const hx = v => typeof v === 'string' ? parseInt(v, 16) : v;
     const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -78,7 +76,7 @@
         const list = (v, ok) => none(v) || Array.isArray(v) && v.every(ok), where = v => none(v) || obj(v) && ['rom', 'size'].every(k => str(v[k]) && /^0x[0-9A-Fa-f]+$/.test(v[k]));
         const path = v => str(v) && /^assets\/[^\\:]+$/.test(v) && !v.split('/').some(p => p === '' || p === '.' || p === '..');
         const bad = what => { throw new CatalogueError(`This catalogue is damaged: its index of the game${what}.`); };
-        if (cat.files === undefined && cat.entities === undefined) throw new CatalogueError('This catalogue has no index of the game\'s files: a build of version 1.0 of the decompilation, or later, writes one.');
+        if (cat.files === undefined && cat.entities === undefined) throw new CatalogueError('This catalogue has no index of the game\'s files. Version 1.0 and later of the decompilation write one.');
         if (![cat.files, cat.entities].every(l => Array.isArray(l) && l.length)) bad(' is empty');
         cat.files.forEach((f, i) => {
             if (!(obj(f) && str(f.id) && path(f.path) && str(f.kind) && ['belongs_to', 'used_by', 'drawn_also'].every(k => list(f[k], str)) && ['code', 'loaded_by'].every(k => list(f[k], c => obj(c) && str(c.symbol)))
@@ -95,11 +93,11 @@
     /** Returns the original game's own reads past a picture that the build reports: they are no fault. Anything else it reports is (images.check_catalogue). */
     function checkCatalogue(cat) {
         if (!cat || typeof cat !== 'object' || !('schema' in cat) || !('assets' in cat)) throw new CatalogueError('This is not an asset catalogue: it has no schema or assets.');
-        if (cat.schema !== SCHEMA) throw new CatalogueError(`This catalogue has schema ${cat.schema}; this version reads schema ${SCHEMA}, which version 1.0 of the decompilation writes.`);
-        if (cat.original_rom_sha1 !== JP_SHA1) throw new CatalogueError(`This catalogue is of another ROM (its original ROM has SHA-1 ${cat.original_rom_sha1}): this application is for Eltale Monsters (Japan).`);
+        if (cat.schema !== SCHEMA) throw new CatalogueError(`This catalogue uses schema ${cat.schema}; Asset Explorer reads schema ${SCHEMA}, which version 1.0 of the decompilation writes.`);
+        if (cat.original_rom_sha1 !== JP_SHA1) throw new CatalogueError(`This catalogue describes another game (its original ROM has SHA-1 ${cat.original_rom_sha1}). Asset Explorer supports only Eltale Monsters (Japan).`);
         if (cat.problems !== undefined && cat.problems !== null && !Array.isArray(cat.problems)) throw new CatalogueError('This catalogue is damaged: its list of problems.');
         const reported = cat.problems && cat.problems.length ? pastReads(cat.problems) : { ours: [], others: [] };
-        if (reported.others.length) throw new CatalogueError(`The build that wrote this catalogue reported ${reported.others.length} problem(s), so it is not used. The first: ${reported.others[0]}`);
+        if (reported.others.length) throw new CatalogueError(`The build that wrote this catalogue reported ${reported.others.length} problem(s), so the catalogue cannot be used. The first: ${reported.others[0]}`);
         if (!Array.isArray(cat.assets) || !Array.isArray(cat.references)) throw new CatalogueError('This catalogue is damaged: it has no list of assets or of references.');
         const seen = new Set(), obj = v => v !== null && typeof v === 'object' && !Array.isArray(v), str = v => typeof v === 'string';
         for (const a of cat.assets) {
@@ -134,8 +132,8 @@
         const first = [...bad.map(a => `${a.id} at 0x${hx(a.build.rom).toString(16).toUpperCase()}`), ...ubad.map(u => `bytes at 0x${hx(u.rom).toString(16).toUpperCase()}`)].slice(0, 3).join(', ');
         const both = ubad.length ? `${bad.length} of its ${cat.assets.length} assets and ${ubad.length} of the ${spans.length} byte ranges that lists read beyond them` : `${bad.length} of its ${cat.assets.length} assets`;
         if (sha === JP_SHA1) throw new CatalogueError(`This is the original Japanese ROM, but the catalogue describes a modified build: ${both} differ in this ROM (first ${first}). Open the ROM that build wrote.`);
-        if (originalLayout) throw new CatalogueError(`This ROM is not the original Japanese ROM (its SHA-1 is ${sha}), and ${both} hold other bytes in it (first ${first}). A ROM this application built, or a patched ROM, is not a starting point: open the original ROM, or a ROM built from the decompilation with the catalogue its build wrote.`);
-        throw new CatalogueError(`This catalogue does not describe this ROM: ${both} are not where it says, or hold other bytes (first ${first}). Open the ROM the same build wrote, or load the catalogue that build wrote.`);
+        if (originalLayout) throw new CatalogueError(`This ROM is not the original Japanese ROM (its SHA-1 is ${sha}), and ${both} contain different bytes (first ${first}). A ROM built by Asset Explorer, or a patched ROM, cannot be used as a starting point: open the original ROM, or a ROM built from the decompilation with the catalogue its build wrote.`);
+        throw new CatalogueError(`This catalogue does not describe this ROM: ${both} are not at the recorded locations, or contain different bytes (first ${first}). Open the ROM the same build wrote, or load the catalogue that build wrote.`);
     }
 
     // ---------------------------------------------------------------- the files (images.files)
@@ -152,25 +150,25 @@
             const path = f.path, conv = (/\.([a-z0-9]+)\.png$/.exec(path) || [])[1], fmt = a.format;
             const t = { id: a.id, kind: a.kind, path, file: path.slice(path.lastIndexOf('/') + 1), folder: index.folder(a.id), conv, rom: hx(a.build.rom), size: hx(a.build.size), users: index.usedBy(a.id) };
             try {
-                if (!FORMATS[conv]) throw new Refused(`its file name gives no format this application reads (${conv})`);
+                if (!FORMATS[conv]) throw new Refused(`its filename specifies a format that Asset Explorer cannot read (${conv})`);
                 const [F, bits] = FORMATS[conv];
                 if (a.kind === 'palette') {
                     const s = fmt.width ? fmt : ship.has(a.id) && ship.get(a.id).format.colours === fmt.colours ? ship.get(a.id).format : null;
-                    if (!s || !s.width) throw new Refused('the catalogue does not give the shape of its image');
-                    if (conv !== 'rgba16' || s.width * s.height !== fmt.colours || t.size !== 2 * fmt.colours) throw new Refused('its image does not hold its colours');
+                    if (!s || !s.width) throw new Refused('the catalogue does not record its image dimensions');
+                    if (conv !== 'rgba16' || s.width * s.height !== fmt.colours || t.size !== 2 * fmt.colours) throw new Refused('its image dimensions do not match its colour count');
                     Object.assign(t, { fmt: 'RGBA', siz: 16, w: s.width, h: s.height, colours: fmt.colours });
                 } else {
-                    if (fmt.fmt !== F || fmt.bits !== bits) throw new Refused(`the catalogue stores it as ${fmt.fmt}${fmt.bits}, its file name says ${conv}`);
-                    if (!fmt.width || fmt.row_bytes !== Math.ceil(fmt.width * bits / 8) || t.size !== fmt.row_bytes * fmt.height) throw new Refused('its stored size is not its image\'s');
+                    if (fmt.fmt !== F || fmt.bits !== bits) throw new Refused(`the catalogue records it as ${fmt.fmt}${fmt.bits}, but its filename specifies ${conv}`);
+                    if (!fmt.width || fmt.row_bytes !== Math.ceil(fmt.width * bits / 8) || t.size !== fmt.row_bytes * fmt.height) throw new Refused('its stored size does not match its image dimensions');
                     Object.assign(t, { fmt: F, siz: bits, w: fmt.width, h: fmt.height });
                     if (F === 'CI') {
                         const P = A.get(fmt.palette), n = bits === 4 ? 16 : 256;
-                        if (!P || P.kind !== 'palette') throw new Refused('the catalogue gives it no palette');
-                        if (hx(P.build.size) < 2 * n) throw new Refused(`its palette ${P.id} holds fewer than ${n} colours`);
+                        if (!P || P.kind !== 'palette') throw new Refused('the catalogue assigns it no palette');
+                        if (hx(P.build.size) < 2 * n) throw new Refused(`its palette ${P.id} has fewer than ${n} colours`);
                         Object.assign(t, { pal: hx(P.build.rom), pal_n: n, palette: P.id });
                     }
                 }
-                if (t.rom + t.size > romSize) throw new Refused('it runs past the end of this ROM');
+                if (t.rom + t.size > romSize) throw new Refused('it extends past the end of this ROM');
             } catch (e) {
                 if (!(e instanceof Refused)) throw e;
                 unavailable.push([path, e.message]);
@@ -189,7 +187,7 @@
     function use(romBytes, catalogue = null) {
         const cat = catalogue || SHIPPED, sha = sha1(romBytes);
         const known = checkCatalogue(cat);
-        if (!catalogue && sha !== JP_SHA1) throw new CatalogueError(`This is not the original Japanese ROM (its SHA-1 is ${sha}). For a ROM you built from the decompilation, open the catalogue your build wrote (build/eltail.jp.catalogue.json) first. A ROM this application built, or a patched ROM, is not a starting point.`);
+        if (!catalogue && sha !== JP_SHA1) throw new CatalogueError(`This is not the original Japanese ROM (its SHA-1 is ${sha}). For a ROM you built from the decompilation, open the catalogue your build wrote (build/eltail.jp.catalogue.json) first. A ROM built by Asset Explorer, or a patched ROM, cannot be used as a starting point.`);
         const build = checkRom(cat, romBytes, sha);
         build.fingerprint = fingerprint(cat);
         build.schema = cat.schema;
@@ -309,67 +307,67 @@
      * checksum, and exactly the rows the header gives; an IEND. A size beyond any texture's is refused before anything is allocated.
      */
     async function readPng(bytes) {
-        const cannot = why => new Refused(`not a PNG that can be read (${why})`);
+        const cannot = why => new Refused(`not a valid PNG file (${why})`);
         try { return await parsePng(bytes, cannot); }
-        catch (e) { if (e instanceof Refused) throw e; throw cannot('its data is not valid'); }
+        catch (e) { if (e instanceof Refused) throw e; throw cannot('invalid data'); }
     }
     const MAX_PIXELS = 4096 * 4096;
     const adler32 = b => { let a = 1, s = 0; for (let i = 0; i < b.length; i++) { a = (a + b[i]) % 65521; s = (s + a) % 65521; } return (s * 65536 + a) >>> 0; };
     async function parsePng(bytes, cannot) {
         const SIG = [137, 80, 78, 71, 13, 10, 26, 10];
-        if (bytes.length < 8 || SIG.some((v, i) => bytes[i] !== v)) throw cannot('it has no PNG signature');
+        if (bytes.length < 8 || SIG.some((v, i) => bytes[i] !== v)) throw cannot('no PNG signature');
         const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         let head = null, plte = null, trns = null, sbit = null, ended = false, inData = false, pastData = false;
         const idat = [];
         for (let o = 8; o + 12 <= bytes.length;) {
             const n = dv.getUint32(o), kind = String.fromCharCode(...bytes.subarray(o + 4, o + 8));
-            if (o + 12 + n > bytes.length) throw cannot(`its ${kind} chunk is cut short`);
-            if (crc32(bytes.subarray(o + 4, o + 8 + n)) !== dv.getUint32(o + 8 + n)) throw cannot(`its ${kind} chunk is damaged`);
+            if (o + 12 + n > bytes.length) throw cannot(`its ${kind} chunk is truncated`);
+            if (crc32(bytes.subarray(o + 4, o + 8 + n)) !== dv.getUint32(o + 8 + n)) throw cannot(`its ${kind} chunk fails its CRC check`);
             const d = bytes.subarray(o + 8, o + 8 + n);
             o += 12 + n;
-            if (!head && kind !== 'IHDR') throw cannot('it does not begin with its header');
+            if (!head && kind !== 'IHDR') throw cannot('IHDR is not the first chunk');
             if (kind === 'IHDR') {
-                if (head) throw cannot('it has two headers');
-                if (n !== 13) throw cannot('its header is not valid');
+                if (head) throw cannot('more than one IHDR chunk');
+                if (n !== 13) throw cannot('invalid IHDR chunk');
                 const v = new DataView(d.buffer, d.byteOffset, 13);
                 head = { w: v.getUint32(0), h: v.getUint32(4), depth: d[8], type: d[9], comp: d[10], filt: d[11], interlace: d[12] };
                 continue;
             }
             if (kind === 'IDAT') {
-                if (pastData) throw cannot('its image data is split by other chunks');
+                if (pastData) throw cannot('the IDAT chunks are not consecutive');
                 inData = true; idat.push(d);
                 continue;
             }
             if (inData) pastData = true;
             if (kind === 'IEND') { ended = true; break; }
             if (kind === 'PLTE' || kind === 'tRNS' || kind === 'sBIT') {
-                if (inData) throw cannot(`its ${kind} chunk comes after its image data`);
-                if (kind === 'PLTE') { if (plte) throw cannot('it has two palettes'); plte = d; }
-                else if (kind === 'tRNS') { if (trns) throw cannot('it has two tRNS chunks'); if (head.type === 3 && !plte) throw cannot('its tRNS chunk comes before its palette'); trns = d; }
-                else { if (sbit) throw cannot('it has two sBIT chunks'); sbit = d; }
+                if (inData) throw cannot(`its ${kind} chunk follows the image data`);
+                if (kind === 'PLTE') { if (plte) throw cannot('more than one PLTE chunk'); plte = d; }
+                else if (kind === 'tRNS') { if (trns) throw cannot('more than one tRNS chunk'); if (head.type === 3 && !plte) throw cannot('the tRNS chunk precedes the PLTE chunk'); trns = d; }
+                else { if (sbit) throw cannot('more than one sBIT chunk'); sbit = d; }
             }
         }
-        if (!head || !idat.length) throw cannot('a chunk it needs is missing');
-        if (!ended) throw cannot('it has no end (IEND)');
+        if (!head || !idat.length) throw cannot('missing IHDR or IDAT chunk');
+        if (!ended) throw cannot('missing IEND chunk');
         const { w, h, depth, type, interlace } = head;
         const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[type], depths = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] }[type];
-        if (!channels || !depths.includes(depth) || !w || !h || head.comp !== 0 || head.filt !== 0 || interlace > 1) throw cannot('its header is not valid');
-        if (w * h > MAX_PIXELS) throw cannot(`it is ${w}x${h}, larger than any texture of the game`);
-        if (plte && (type === 0 || type === 4)) throw cannot('it has a palette, which a grey image may not have');
-        if (plte && (!plte.length || plte.length % 3 || plte.length / 3 > 256 || type === 3 && plte.length / 3 > 1 << depth)) throw cannot('its palette is not valid');
-        if (type === 3 && !plte) throw cannot('its palette is missing');
-        if (trns && (type === 4 || type === 6)) throw cannot('it has a tRNS chunk, which an image with alpha may not have');
-        if (trns && (type === 0 && trns.length !== 2 || type === 2 && trns.length !== 6 || type === 3 && trns.length > plte.length / 3)) throw cannot('its tRNS chunk is not valid');
-        if (sbit && (sbit.length !== { 0: 1, 2: 3, 3: 3, 4: 2, 6: 4 }[type] || [...sbit].some(v => v < 1 || v > (type === 3 ? 8 : depth)))) throw cannot('its sBIT chunk is not valid');
+        if (!channels || !depths.includes(depth) || !w || !h || head.comp !== 0 || head.filt !== 0 || interlace > 1) throw cannot('invalid IHDR chunk');
+        if (w * h > MAX_PIXELS) throw cannot(`it is ${w}x${h}, larger than any texture in the game`);
+        if (plte && (type === 0 || type === 4)) throw cannot('a greyscale image may not have a PLTE chunk');
+        if (plte && (!plte.length || plte.length % 3 || plte.length / 3 > 256 || type === 3 && plte.length / 3 > 1 << depth)) throw cannot('invalid PLTE chunk');
+        if (type === 3 && !plte) throw cannot('missing PLTE chunk');
+        if (trns && (type === 4 || type === 6)) throw cannot('an image with an alpha channel may not have a tRNS chunk');
+        if (trns && (type === 0 && trns.length !== 2 || type === 2 && trns.length !== 6 || type === 3 && trns.length > plte.length / 3)) throw cannot('invalid tRNS chunk');
+        if (sbit && (sbit.length !== { 0: 1, 2: 3, 3: 3, 4: 2, 6: 4 }[type] || [...sbit].some(v => v < 1 || v > (type === 3 ? 8 : depth)))) throw cannot('invalid sBIT chunk');
         const data = joinParts(idat), m = data.length;
         let raw;
-        try { raw = await stream(data, DecompressionStream, 'deflate'); } catch { throw cannot('its image data is damaged'); }
+        try { raw = await stream(data, DecompressionStream, 'deflate'); } catch { throw cannot('corrupt image data'); }
         // the zlib stream ends where the image data ends, with its checksum: decoders differ in what they let pass otherwise
-        if (m < 6 || adler32(raw) !== ((data[m - 4] << 24 | data[m - 3] << 16 | data[m - 2] << 8 | data[m - 1]) >>> 0)) throw cannot('its image data is damaged');
+        if (m < 6 || adler32(raw) !== ((data[m - 4] << 24 | data[m - 3] << 16 | data[m - 2] << 8 | data[m - 1]) >>> 0)) throw cannot('corrupt image data');
         const passes = interlace ? [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]] : [[0, 0, 1, 1]];
         const size = ([x0, y0, dx, dy]) => { const pw = Math.ceil((w - x0) / dx), ph = Math.ceil((h - y0) / dy); return pw > 0 && ph > 0 ? ph * (1 + Math.ceil(pw * channels * depth / 8)) : 0; };
         const want = passes.reduce((t, p) => t + size(p), 0);
-        if (raw.length !== want) throw cannot(raw.length < want ? 'its image data is cut short' : 'it has more image data than its size');
+        if (raw.length !== want) throw cannot(raw.length < want ? 'truncated image data' : 'more image data than its dimensions require');
         const samples = new Uint16Array(w * h * channels), bpp = Math.max(1, (channels * depth) >> 3);
         let at = 0;
         for (const [x0, y0, dx, dy] of passes) {
@@ -380,7 +378,7 @@
             for (let py = 0; py < ph; py++) {
                 const f = raw[at++], line = raw.slice(at, at + stride);
                 at += stride;
-                if (f > 4) throw cannot('a row has an unknown filter');
+                if (f > 4) throw cannot('a row uses an unknown filter type');
                 for (let i = 0; i < stride; i++) {
                     const a = i >= bpp ? line[i - bpp] : 0, b = prev[i], c = i >= bpp ? prev[i - bpp] : 0;
                     let add = 0;
@@ -404,18 +402,18 @@
     /** The image's pixels as 8-bit RGBA, as tools/image_converter.py reads them (rgba_pixels), or Refused with its words. */
     function rgbaOf(img) {
         const { w, h, type, depth, plte, trns, sbit, samples } = img, n = w * h, px = new Uint8Array(n * 4);
-        if (depth === 16) throw new Refused('16-bit samples; save it with 8 bits per sample');
-        if (sbit && Math.min(...sbit) < 8) throw new Refused(`an sBIT chunk of ${[...sbit].join('/')} significant bits, which would change what its samples mean; save it with full 8-bit samples and no sBIT chunk`);
+        if (depth === 16) throw new Refused('16-bit samples; save the image with 8 bits per sample');
+        if (sbit && Math.min(...sbit) < 8) throw new Refused(`an sBIT chunk that declares ${[...sbit].join('/')} significant bits, which changes how the samples are interpreted; save the image with 8-bit samples and no sBIT chunk`);
         if (type === 3) {
             const entries = plte.length / 3;
             for (let i = 0; i < n; i++) {
                 const k = samples[i];
-                if (k >= entries) throw new Refused(`pixel (${i % w}, ${Math.floor(i / w)}) has index ${k}, beyond its ${entries} palette entries`);
+                if (k >= entries) throw new Refused(`pixel (${i % w}, ${Math.floor(i / w)}) uses index ${k}, but the palette has only ${entries} entries`);
                 px[i * 4] = plte[3 * k]; px[i * 4 + 1] = plte[3 * k + 1]; px[i * 4 + 2] = plte[3 * k + 2]; px[i * 4 + 3] = trns && k < trns.length ? trns[k] : 255;
             }
             return px;
         }
-        if (depth !== 8) throw new Refused(`greyscale with ${depth} bits per sample; save it with 8`);
+        if (depth !== 8) throw new Refused(`greyscale with ${depth} bits per sample; save the image with 8 bits per sample`);
         // tRNS of a grey or RGB image: the one value or colour that is clear, a 16-bit word per sample (at depth 8 its low byte)
         const key = trns && type === 0 && trns.length >= 2 ? [trns[0] << 8 | trns[1]] : trns && type === 2 && trns.length >= 6 ? [trns[0] << 8 | trns[1], trns[2] << 8 | trns[3], trns[4] << 8 | trns[5]] : null;
         for (let i = 0; i < n; i++) {
@@ -462,11 +460,11 @@
 
     /** The texels image_converter.py writes for this image in this format: { texels, notes }, or Refused with its words. */
     function convert(conv, img) {
-        if ((conv === 'ia4' || conv === 'i4' || conv === 'ci4') && img.w % 2) throw new Refused(`${img.w} pixels wide; ${conv} puts two texels in a byte, so the width must be even`);
+        if ((conv === 'ia4' || conv === 'i4' || conv === 'ci4') && img.w % 2) throw new Refused(`${img.w} pixels wide; ${conv} stores two texels per byte, so the width must be even`);
         if (conv === 'ci4' || conv === 'ci8') {
-            if (img.type !== 3) throw new Refused(`not a palette image; ${conv} takes its texels from the palette indices`);
+            if (img.type !== 3) throw new Refused(`not an indexed-colour image; ${conv} reads its texels from the palette indices`);
             if (conv === 'ci8') return { texels: Uint8Array.from(img.samples), notes: {} };
-            for (let i = 0; i < img.samples.length; i++) if (img.samples[i] > 15) throw new Refused(`pixel (${i % img.w}, ${Math.floor(i / img.w)}) has index ${img.samples[i]}; ci4 holds 0 to 15`);
+            for (let i = 0; i < img.samples.length; i++) if (img.samples[i] > 15) throw new Refused(`pixel (${i % img.w}, ${Math.floor(i / img.w)}) uses index ${img.samples[i]}; ci4 allows indices 0 to 15`);
             return { texels: nibbles(img.samples), notes: {} };
         }
         const px = rgbaOf(img), n = img.w * img.h, f = TEXEL[conv], v = new Uint16Array(n);
@@ -552,14 +550,6 @@
     }
 
     // ---------------------------------------------------------------- building a ROM from edited files (build_rom.py)
-    /** Why a file a person may have kept from an earlier version is not read, or null. */
-    function oldFile(path) {
-        const name = path.slice(path.lastIndexOf('/') + 1);
-        if (name === 'tints.json') return 'colour changes saved by Texture Tool 2, which this version does not read: make them again in the page, which keeps them in colours.json';
-        if (OLD_NAME.test(name)) return 'named the way Texture Tool 1 and 2 named textures, by their place in the ROM: this version reads the decompilation\'s file names. Export again, and make the change in the new file';
-        return null;
-    }
-
     class Importer {
         constructor(rom, { strict = false, allCopies = false } = {}) {
             this.src = rom; this.strict = strict; this.allCopies = allCopies;
@@ -575,24 +565,22 @@
 
         /** The file a path is: one whose path ends with a catalogued one, from assets/ or from the folder under it. */
         find(path) {
-            const why = oldFile(path);
-            if (why) throw new Refused(why);
             const parts = path.split('/');
             for (let i = 0; i < parts.length; i++) {
                 const t = S.byPath.get(parts.slice(i).join('/'));
                 if (t) return t;
             }
             const gone = S.unavailable.find(u => path.endsWith(u[0].slice('assets/'.length)));
-            if (gone) throw new Refused(`this build has no such file: ${gone[1]}`);
-            throw new Refused('no texture or palette of the game has this path: keep the folders the export made, from assets/ down to the file');
+            if (gone) throw new Refused(`this build does not contain this file: ${gone[1]}`);
+            throw new Refused('the path matches no texture or palette in the game; keep the directory structure of the export, from assets/ down to the file');
         }
 
         /** { changes: Map(ROM offset -> byte), pixels, notes, byColour }: the bytes of the ROM that this file changes. */
         encode(t, img) {
-            if (img.w !== t.w || img.h !== t.h) throw new Refused(`it is ${img.w}x${img.h}; it must stay ${t.w}x${t.h}`);
+            if (img.w !== t.w || img.h !== t.h) throw new Refused(`it is ${img.w}x${img.h}; it must remain ${t.w}x${t.h}`);
             const old = texelsOf(this.src, t);
             if (t.kind === 'palette') {
-                if (!same(convert('rgba16', img).texels, old)) throw new Refused('the colours of a palette cannot be changed with this application: keep its file as exported, and change the palette in the decompilation');
+                if (!same(convert('rgba16', img).texels, old)) throw new Refused('palettes cannot be edited in Asset Explorer; keep this file as exported, and change the palette in the decompilation');
                 return { changes: new Map(), pixels: 0, notes: {}, byColour: false };
             }
             const { texels, notes, byColour = false } = t.fmt === 'CI' ? this.indexed(t, img) : convert(t.conv, img), changes = new Map();
@@ -621,7 +609,7 @@
                 if (eq(slots[old[i]], k)) { out[i] = old[i]; continue; }
                 let idx = slots.findIndex(s => eq(s, k));
                 if (idx < 0) {
-                    if (this.strict) throw new Refused(`pixel (${i % t.w}, ${Math.floor(i / t.w)}) has a colour that is not in its palette (refuse colours not in the palette is ticked)`);
+                    if (this.strict) throw new Refused(`pixel (${i % t.w}, ${Math.floor(i / t.w)}) has a colour that is not in the palette (Reject colours outside the palette is ticked)`);
                     let pool = slots.map((s, m) => (s[3] === k[3] ? m : -1)).filter(m => m >= 0);
                     if (!pool.length) { pool = slots.map((_, m) => m); count('pixels whose transparency no palette colour has'); }
                     let best = Infinity;
@@ -653,17 +641,16 @@
             let read = 0;
             for (const file of usable) {
                 const name = base(file.path);
-                if (name === 'tints.json') { refused.push(`${file.path}: ${oldFile(file.path)}`); continue; }
                 if (!name.toLowerCase().endsWith('.png')) continue;
                 read++;
                 let t, r;
                 try {
                     t = this.find(file.path);
-                    if (seen.has(t.path)) throw new Refused(`it is the same file as ${seen.get(t.path)}: give each file once`);
+                    if (seen.has(t.path)) throw new Refused(`it refers to the same file as ${seen.get(t.path)}; include each file only once`);
                     seen.set(t.path, file.path);
                     r = this.encode(t, await readPng(file.bytes));
                 } catch (e) {
-                    refused.push(`${file.path}: ${e instanceof Refused ? e.message : 'could not be read (' + e.message + ')'}`);
+                    refused.push(`${file.path}: ${e instanceof Refused ? e.message : 'cannot be read (' + e.message + ')'}`);
                     continue;
                 }
                 if (!r.changes.size) continue;
@@ -694,7 +681,7 @@
                 for (const c of cw.sort((a, b) => a.place - b.place)) {
                     lines.push(`colour ${c.n + 1} of ${S.colours.name(c.list)} (ROM 0x${hex6(c.place)}): ${c.was.join(', ')} -> ${c.to.join(', ')}`);
                     const o = S.index.owners(c.list.id);
-                    if (o.length > 1) lines.push(`  Used by ${o.length}: ${EltaleIndex.listed(o.map(EltaleIndex.label))}. The change shows on all of them.`);
+                    if (o.length > 1) lines.push(`  Used by ${o.length}: ${EltaleIndex.listed(o.map(EltaleIndex.label))}. The change appears on all of them.`);
                 }
             }
             return { rom, lines, done, colours: cw, writes };
@@ -704,19 +691,19 @@
             const out = [`${done.length} file(s) changed, ${writes.size} ROM byte(s) written; the checksum in the ROM header ${crcChanged ? 'was updated' : 'did not need to change'}.`, ''];
             for (const { t, changes, keys, pixels, notes, byColour, others } of done) {
                 out.push(`${t.path.slice('assets/'.length)}  (ROM 0x${hex6(t.rom)}, ${pixels} pixels, ${changes.size} bytes)`);
-                if (byColour) out.push('  read by its colours: it is not a palette image with the palette it was exported with, which is the form the decompilation takes');
+                if (byColour) out.push('  matched by colour: the file is not an indexed-colour PNG with the palette it was exported with, which is the form the decompilation expects');
                 for (const k of Object.keys(notes).sort()) out.push(`  ${k}: ${notes[k]}`);
                 for (const line of S.index.consequences(S.index.reach(keys), t.id).lines) out.push('  ' + line);
-                if (others.length) out.push(`  the same picture is also stored as ${others.map(o => o.path.slice('assets/'.length)).join(', ')}: ${this.allCopies ? 'changed there too (also change identical copies is ticked)' : 'left as it is there (tick also change identical copies to change it)'}`);
+                if (others.length) out.push(`  the same image is also stored as ${others.map(o => o.path.slice('assets/'.length)).join(', ')}: ${this.allCopies ? 'changed there too (Also change identical copies is ticked)' : 'not changed there (tick Also change identical copies to change it)'}`);
             }
-            if (!done.length) out.push('No edited pixels found: the new ROM is identical to the original.');
+            if (!done.length) out.push('No pixels were changed: the new ROM is identical to the original.');
             return out;
         }
     }
 
     root.EltaleImages = {
         use, checkCatalogue, checkRom, fingerprint, fileAt, content, decode, filePng, readPng, rgbaOf, convert, intensity, writePng, readZip, manifest, exportAll,
-        Importer, Refused, CatalogueError, sha1, fixCrc, hex6, oldFile, JP_SHA1, FORMATS,
+        Importer, Refused, CatalogueError, sha1, fixCrc, hex6, JP_SHA1, FORMATS,
         get records() { return S.records; }, get unavailable() { return S.unavailable; }, get build() { return S.build; }, get index() { return S.index; },
         get colours() { return S.colours; }, get catalogue() { return S.cat; }, record(id) { return S.byId.get(id) || null; },
     };

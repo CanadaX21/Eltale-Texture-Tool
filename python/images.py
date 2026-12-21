@@ -16,8 +16,6 @@ SCHEMA = 3
 HERE = os.path.dirname(os.path.abspath(__file__))
 # the decompilation's image formats as its file names write them (tex_00.rgba16.png), and as the catalogue does
 FORMATS = {'rgba16': ('RGBA', 16), 'ia4': ('IA', 4), 'i4': ('I', 4), 'i8': ('I', 8), 'ci4': ('CI', 4), 'ci8': ('CI', 8)}
-# how Texture Tool 1 and 2 named an exported texture: by its place in the original ROM
-OLD_NAME = re.compile(r'_[0-9A-F]{6}_\d+x\d+_[a-z]+\d+(?:_pal[0-9A-F]{6})?\.png$')
 MANIFEST_HEAD = ['path', 'identity', 'kind', 'format', 'width', 'height', 'palette', 'rom', 'used_by']
 COLOURS_FILE, COLOURS_FORMAT = 'colours.json', 1
 KEY = re.compile(r'(asset-\d{5}):(\d+)')
@@ -66,13 +64,13 @@ def read_data(path):
     except OSError as e:
         raise CatalogueError('Could not read "%s": %s.' % (path, e.strerror or e))
     except UnicodeDecodeError:
-        raise CatalogueError('%s is not a catalogue this application can read.' % os.path.basename(path))
+        raise CatalogueError('%s is not a catalogue that Asset Explorer can read.' % os.path.basename(path))
     if not text.lstrip().startswith('{') and '{' in text:
         text = text[text.index('{'):text.rindex('}') + 1]
     try:
         return json.loads(text)
     except ValueError:
-        raise CatalogueError('%s is not a catalogue this application can read.' % os.path.basename(path))
+        raise CatalogueError('%s is not a catalogue that Asset Explorer can read.' % os.path.basename(path))
 
 
 def shipped_catalogue():
@@ -107,7 +105,7 @@ def past_read_text(p, index):
 def check_index(cat):
     """the catalogue's index, as far as this reads it (the page checks the same, with the same words)"""
     if 'files' not in cat and 'entities' not in cat:
-        raise CatalogueError('This catalogue has no index of the game\'s files: a build of version 1.0 of the decompilation, or later, writes one.')
+        raise CatalogueError('This catalogue has no index of the game\'s files. Version 1.0 and later of the decompilation write one.')
     is_int = lambda v: type(v) is int
     is_str = lambda v: isinstance(v, str)
     listed = lambda v, ok: v is None or isinstance(v, list) and all(ok(x) for x in v)
@@ -140,14 +138,14 @@ def check_catalogue(cat, shipped):
     if not isinstance(cat, dict) or 'schema' not in cat or 'assets' not in cat:
         raise CatalogueError('This is not an asset catalogue: it has no schema or assets.')
     if cat['schema'] != SCHEMA:
-        raise CatalogueError('This catalogue has schema %s; this version reads schema %d, which version 1.0 of the decompilation writes.' % (cat['schema'], SCHEMA))
+        raise CatalogueError('This catalogue uses schema %s; Asset Explorer reads schema %d, which version 1.0 of the decompilation writes.' % (cat['schema'], SCHEMA))
     if cat.get('original_rom_sha1') != JP_SHA1:
-        raise CatalogueError('This catalogue is of another ROM (its original ROM has SHA-1 %s): this application is for Eltale Monsters (Japan).' % cat.get('original_rom_sha1'))
+        raise CatalogueError('This catalogue describes another game (its original ROM has SHA-1 %s). Asset Explorer supports only Eltale Monsters (Japan).' % cat.get('original_rom_sha1'))
     if cat.get('problems') is not None and not isinstance(cat['problems'], list):
         raise CatalogueError('This catalogue is damaged: its list of problems.')
     known, others = past_reads(cat['problems'], shipped) if cat.get('problems') else ([], [])
     if others:
-        raise CatalogueError('The build that wrote this catalogue reported %d problem(s), so it is not used. The first: %s' % (len(others), others[0]))
+        raise CatalogueError('The build that wrote this catalogue reported %d problem(s), so the catalogue cannot be used. The first: %s' % (len(others), others[0]))
     if not isinstance(cat['assets'], list) or not isinstance(cat.get('references'), list):
         raise CatalogueError('This catalogue is damaged: it has no list of assets or of references.')
     seen = set()
@@ -205,10 +203,10 @@ def check_rom(cat, rom):
         raise CatalogueError('This is the original Japanese ROM, but the catalogue describes a modified build: %s differ in this ROM (first %s). '
                              'Open the ROM that build wrote.' % (both, first))
     if original_layout:
-        raise CatalogueError('This ROM is not the original Japanese ROM (its SHA-1 is %s), and %s hold other bytes in it (first %s). A ROM this application '
-                             'built, or a patched ROM, is not a starting point: open the original ROM, or a ROM built from the decompilation with the catalogue its build wrote.'
+        raise CatalogueError('This ROM is not the original Japanese ROM (its SHA-1 is %s), and %s contain different bytes (first %s). A ROM built by Asset Explorer, '
+                             'or a patched ROM, cannot be used as a starting point: open the original ROM, or a ROM built from the decompilation with the catalogue its build wrote.'
                              % (sha, both, first))
-    raise CatalogueError('This catalogue does not describe this ROM: %s are not where it says, or hold other bytes (first %s). '
+    raise CatalogueError('This catalogue does not describe this ROM: %s are not at the recorded locations, or contain different bytes (first %s). '
                          'Open the ROM the same build wrote, or load the catalogue that build wrote.' % (both, first))
 
 
@@ -230,30 +228,30 @@ def files(cat, shipped, index, rom_size):
                  size=hx(a['build']['size']), users=index.used_by(a['id']), palette='')
         try:
             if conv not in FORMATS:
-                raise Refused('its file name gives no format this application reads (%s)' % conv)
+                raise Refused('its filename specifies a format that Asset Explorer cannot read (%s)' % conv)
             F, bits = FORMATS[conv]
             if a['kind'] == 'palette':
                 s = fmt if fmt.get('width') else ship[a['id']]['format'] if a['id'] in ship and ship[a['id']]['format'].get('colours') == fmt.get('colours') else None
                 if not s or not s.get('width'):
-                    raise Refused('the catalogue does not give the shape of its image')
+                    raise Refused('the catalogue does not record its image dimensions')
                 if conv != 'rgba16' or s['width'] * s['height'] != fmt.get('colours') or t['size'] != 2 * fmt['colours']:
-                    raise Refused('its image does not hold its colours')
+                    raise Refused('its image dimensions do not match its colour count')
                 t.update(fmt='RGBA', siz=16, w=s['width'], h=s['height'], colours=fmt['colours'])
             else:
                 if fmt.get('fmt') != F or fmt.get('bits') != bits:
-                    raise Refused('the catalogue stores it as %s%s, its file name says %s' % (fmt.get('fmt'), fmt.get('bits'), conv))
+                    raise Refused('the catalogue records it as %s%s, but its filename specifies %s' % (fmt.get('fmt'), fmt.get('bits'), conv))
                 if not fmt.get('width') or fmt.get('row_bytes') != -(-fmt['width'] * bits // 8) or t['size'] != fmt['row_bytes'] * fmt['height']:
-                    raise Refused('its stored size is not its image\'s')
+                    raise Refused('its stored size does not match its image dimensions')
                 t.update(fmt=F, siz=bits, w=fmt['width'], h=fmt['height'])
                 if F == 'CI':
                     P, n = A.get(fmt.get('palette')), 16 if bits == 4 else 256
                     if not P or P['kind'] != 'palette':
-                        raise Refused('the catalogue gives it no palette')
+                        raise Refused('the catalogue assigns it no palette')
                     if hx(P['build']['size']) < 2 * n:
-                        raise Refused('its palette %s holds fewer than %d colours' % (P['id'], n))
+                        raise Refused('its palette %s has fewer than %d colours' % (P['id'], n))
                     t.update(pal=hx(P['build']['rom']), pal_n=n, palette=P['id'])
             if t['rom'] + t['size'] > rom_size:
-                raise Refused('it runs past the end of this ROM')
+                raise Refused('it extends past the end of this ROM')
         except Refused as e:
             unavailable.append((path, str(e)))
             continue
@@ -272,7 +270,7 @@ class Opened:
         sha = hashlib.sha1(rom).hexdigest()
         if not catalogue and sha != JP_SHA1:
             raise CatalogueError('This is not the original Japanese ROM (its SHA-1 is %s). For a ROM you built from the decompilation, give the catalogue your '
-                                 'build wrote (build/eltail.jp.catalogue.json) with --catalogue. A ROM this application built, or a patched ROM, is not a starting point.' % sha)
+                                 'build wrote (build/eltail.jp.catalogue.json) with --catalogue. A ROM built by Asset Explorer, or a patched ROM, cannot be used as a starting point.' % sha)
         self.rom, self.cat = rom, cat
         self.build = check_rom(cat, rom)
         self.build.update(fingerprint=fingerprint(cat), schema=cat['schema'])
@@ -342,9 +340,9 @@ def rgba_of(img):
     """the image's pixels as 8-bit RGBA, as tools/image_converter.py reads them (rgba_pixels), or Refused with its words"""
     n, s = img.w * img.h, img.samples
     if img.depth == 16:
-        raise Refused('16-bit samples; save it with 8 bits per sample')
+        raise Refused('16-bit samples; save the image with 8 bits per sample')
     if img.sbit is not None and min(img.sbit) < 8:
-        raise Refused('an sBIT chunk of %s significant bits, which would change what its samples mean; save it with full 8-bit samples and no sBIT chunk'
+        raise Refused('an sBIT chunk that declares %s significant bits, which changes how the samples are interpreted; save the image with 8-bit samples and no sBIT chunk'
                       % '/'.join(str(v) for v in img.sbit))
     if img.type == 3:
         entries = len(img.plte) // 3
@@ -352,11 +350,11 @@ def rgba_of(img):
         for i in range(n):
             k = s[i]
             if k >= entries:
-                raise Refused('pixel (%d, %d) has index %d, beyond its %d palette entries' % (i % img.w, i // img.w, k, entries))
+                raise Refused('pixel (%d, %d) uses index %d, but the palette has only %d entries' % (i % img.w, i // img.w, k, entries))
             out.append((img.plte[3 * k], img.plte[3 * k + 1], img.plte[3 * k + 2], img.trns[k] if img.trns and k < len(img.trns) else 255))
         return out
     if img.depth != 8:
-        raise Refused('greyscale with %d bits per sample; save it with 8' % img.depth)
+        raise Refused('greyscale with %d bits per sample; save the image with 8 bits per sample' % img.depth)
     t = img.trns
     key = ((t[0] << 8 | t[1],) if t and img.type == 0 and len(t) >= 2 else
            (t[0] << 8 | t[1], t[2] << 8 | t[3], t[4] << 8 | t[5]) if t and img.type == 2 and len(t) >= 6 else None)
@@ -407,15 +405,15 @@ def warnings(conv, px):
 def convert(conv, img):
     """(texels, notes) that image_converter.py writes for this image in this format, or Refused with its words"""
     if conv in ('ia4', 'i4', 'ci4') and img.w % 2:
-        raise Refused('%d pixels wide; %s puts two texels in a byte, so the width must be even' % (img.w, conv))
+        raise Refused('%d pixels wide; %s stores two texels per byte, so the width must be even' % (img.w, conv))
     if conv in ('ci4', 'ci8'):
         if img.type != 3:
-            raise Refused('not a palette image; %s takes its texels from the palette indices' % conv)
+            raise Refused('not an indexed-colour image; %s reads its texels from the palette indices' % conv)
         if conv == 'ci8':
             return bytes(img.samples), {}
         for i, v in enumerate(img.samples):
             if v > 15:
-                raise Refused('pixel (%d, %d) has index %d; ci4 holds 0 to 15' % (i % img.w, i // img.w, v))
+                raise Refused('pixel (%d, %d) uses index %d; ci4 allows indices 0 to 15' % (i % img.w, i // img.w, v))
         return nibbles(img.samples), {}
     px = rgba_of(img)
     v = [TEXEL[conv](*p) for p in px]
@@ -475,12 +473,12 @@ class Colours:
         m = KEY.fullmatch(key)
         f = m and self.index.files.get(m[1])
         if not m:
-            raise ValueError('%s doesn\u2019t name a colour' % key)
+            raise ValueError('%s does not identify a colour command' % key)
         if not f or not GI.is_list(f) or not f.get('build'):
-            raise ValueError('%s isn\u2019t a display list of this ROM' % m[1])
+            raise ValueError('%s is not a display list in this ROM' % m[1])
         found = self.commands(f)
         if int(m[2]) >= len(found):
-            raise ValueError('%s has %d colours in this ROM, not %d' % (self.name(f), len(found), int(m[2]) + 1))
+            raise ValueError('%s has %d colour commands in this ROM, not %d' % (self.name(f), len(found), int(m[2]) + 1))
         return f, int(m[2]), found[int(m[2])], self.at(found[int(m[2])])
 
     def read(self, raw):
@@ -489,14 +487,14 @@ class Colours:
         if raw is None:
             return colours, refused
         if not isinstance(raw, dict):
-            return colours, ['%s doesn\u2019t hold a list of colours. Correct it or take it out of the folder' % COLOURS_FILE]
+            return colours, ['%s does not contain a list of colour changes. Correct it or remove it from the folder' % COLOURS_FILE]
         if raw.get('unreadable'):
-            return colours, ['%s can\u2019t be read (%s). Correct it or take it out of the folder' % (COLOURS_FILE, raw['unreadable'])]
+            return colours, ['%s cannot be read (%s). Correct it or remove it from the folder' % (COLOURS_FILE, raw['unreadable'])]
         if type(raw.get('format')) not in (int, float) or raw.get('format') != COLOURS_FORMAT or not isinstance(raw.get('colours'), dict):
-            return colours, ['%s: its form (%s) is not one this version reads. Take it out of the folder' % (COLOURS_FILE, json.dumps(raw.get('format')))]
+            return colours, ['%s: its format (%s) is not supported. Remove it from the folder' % (COLOURS_FILE, json.dumps(raw.get('format')))]
         for k, c in raw['colours'].items():
             if not KEY.fullmatch(k) or not isinstance(c, dict) or not is_colour(c.get('was')) or not is_colour(c.get('to')):
-                refused.append('%s: %s needs the colour it was and the colour it is to become, each three numbers from 0 to 255' % (COLOURS_FILE, k))
+                refused.append('%s: %s needs its original and new colours, each as three numbers from 0 to 255' % (COLOURS_FILE, k))
             else:
                 colours[k] = ([int(v) for v in c['was']], [int(v) for v in c['to']])
         return colours, refused
@@ -513,7 +511,7 @@ class Colours:
             if now == to:
                 continue                    # this build has it already
             if now != was:
-                refused.append('%s: colour %d of %s is %s in this ROM, but the change was made from %s. Take it out and choose the colour again'
+                refused.append('%s: colour %d of %s is %s in this ROM, but the change was made from %s. Remove this change and choose the colour again'
                                % (COLOURS_FILE, n + 1, self.name(f), ', '.join(map(str, now)), ', '.join(map(str, was))))
                 continue
             writes.append((key, f, n, place, now, to))
@@ -538,17 +536,6 @@ def read_colours(path):
 
 
 # ---------------------------------------------------------------- building a ROM from edited files
-def old_file(path):
-    """why a file a person may have kept from an earlier version is not read, or None"""
-    name = path.replace('\\', '/').rpartition('/')[2]
-    if name == 'tints.json':
-        return 'colour changes saved by Texture Tool 2, which this version does not read: make them again in the page, which keeps them in colours.json'
-    if OLD_NAME.search(name):
-        return ('named the way Texture Tool 1 and 2 named textures, by their place in the ROM: this version reads the decompilation\'s file names. '
-                'Export again, and make the change in the new file')
-    return None
-
-
 class Importer:
     """the page's Importer: the same rules, the same report"""
 
@@ -564,9 +551,6 @@ class Importer:
 
     def find(self, path):
         """the file a path is: one whose path ends with a catalogued one, from assets/ or from the folder under it"""
-        why = old_file(path)
-        if why:
-            raise Refused(why)
         parts = path.split('/')
         for i in range(len(parts)):
             t = self.o.by_path.get('/'.join(parts[i:]))
@@ -574,17 +558,17 @@ class Importer:
                 return t
         gone = next((u for u in self.o.unavailable if path.endswith(u[0][len('assets/'):])), None)
         if gone:
-            raise Refused('this build has no such file: %s' % gone[1])
-        raise Refused('no texture or palette of the game has this path: keep the folders the export made, from assets/ down to the file')
+            raise Refused('this build does not contain this file: %s' % gone[1])
+        raise Refused('the path matches no texture or palette in the game; keep the directory structure of the export, from assets/ down to the file')
 
     def encode(self, t, img):
         """(changes {ROM offset: byte}, pixels, notes, by_colour): the bytes of the ROM that this file changes"""
         if img.w != t['w'] or img.h != t['h']:
-            raise Refused('it is %dx%d; it must stay %dx%d' % (img.w, img.h, t['w'], t['h']))
+            raise Refused('it is %dx%d; it must remain %dx%d' % (img.w, img.h, t['w'], t['h']))
         old = texels_of(self.src, t)
         if t['kind'] == 'palette':
             if convert('rgba16', img)[0] != old:
-                raise Refused('the colours of a palette cannot be changed with this application: keep its file as exported, and change the palette in the decompilation')
+                raise Refused('palettes cannot be edited in Asset Explorer; keep this file as exported, and change the palette in the decompilation')
             return {}, 0, {}, False
         if t['fmt'] == 'CI':
             texels, notes, by_colour = self.indexed(t, img)
@@ -617,7 +601,7 @@ class Importer:
             idx = slots.index(k) if k in slots else -1
             if idx < 0:
                 if self.strict:
-                    raise Refused('pixel (%d, %d) has a colour that is not in its palette (--strict)' % (i % t['w'], i // t['w']))
+                    raise Refused('pixel (%d, %d) has a colour that is not in the palette (--strict)' % (i % t['w'], i // t['w']))
                 pool = [m for m, s in enumerate(slots) if s[3] == k[3]]
                 if not pool:
                     pool = list(range(len(slots)))
@@ -641,23 +625,20 @@ class Importer:
         refused, done, writes, seen, read = [], [], {}, {}, 0
         for path, data in usable:
             name = path.rpartition('/')[2]
-            if name == 'tints.json':
-                refused.append('%s: %s' % (path, old_file(path)))
-                continue
             if not name.lower().endswith('.png'):
                 continue
             read += 1
             try:
                 t = self.find(path)
                 if t['path'] in seen:
-                    raise Refused('it is the same file as %s: give each file once' % seen[t['path']])
+                    raise Refused('it refers to the same file as %s; include each file only once' % seen[t['path']])
                 seen[t['path']] = path
                 changes, pixels, notes, by_colour = self.encode(t, read_png(data))
             except Refused as e:
                 refused.append('%s: %s' % (path, e))
                 continue
             except Exception as e:
-                refused.append('%s: could not be read (%s)' % (path, e))
+                refused.append('%s: cannot be read (%s)' % (path, e))
                 continue
             if not changes:
                 continue
@@ -700,7 +681,7 @@ class Importer:
                 lines.append('colour %d of %s (ROM 0x%06X): %s -> %s' % (n + 1, Colours.name(f), place, ', '.join(map(str, was)), ', '.join(map(str, to))))
                 o = self.o.index.owners(f['id'])
                 if len(o) > 1:
-                    lines.append('  Used by %d: %s. The change shows on all of them.' % (len(o), GI.listed([self.o.index.label(e) for e in o])))
+                    lines.append('  Used by %d: %s. The change appears on all of them.' % (len(o), GI.listed([self.o.index.label(e) for e in o])))
         return bytes(rom), lines
 
     def report(self, done, writes, crc_changed):
@@ -710,13 +691,13 @@ class Importer:
             t = d['t']
             out.append('%s  (ROM 0x%06X, %d pixels, %d bytes)' % (t['path'][len('assets/'):], t['rom'], d['pixels'], len(d['changes'])))
             if d['by_colour']:
-                out.append('  read by its colours: it is not a palette image with the palette it was exported with, which is the form the decompilation takes')
+                out.append('  matched by colour: the file is not an indexed-colour PNG with the palette it was exported with, which is the form the decompilation expects')
             for k in sorted(d['notes']):
                 out.append('  %s: %d' % (k, d['notes'][k]))
             out += ['  ' + line for line in index.consequences(index.reach(d['keys']), t['id'])]
             if d['others']:
-                out.append('  the same picture is also stored as %s: %s' % (', '.join(o['path'][len('assets/'):] for o in d['others']),
-                                                                         'changed there too (--all-copies)' if self.all_copies else 'left as it is there (use --all-copies to change it)'))
+                out.append('  the same image is also stored as %s: %s' % (', '.join(o['path'][len('assets/'):] for o in d['others']),
+                                                                         'changed there too (--all-copies)' if self.all_copies else 'not changed there (use --all-copies to change it)'))
         if not done:
-            out.append('No edited pixels found: the new ROM is identical to the original.')
+            out.append('No pixels were changed: the new ROM is identical to the original.')
         return out

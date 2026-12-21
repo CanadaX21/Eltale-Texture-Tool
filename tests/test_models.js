@@ -212,6 +212,19 @@ for (const M of models) {
 console.log(`${models.length} models exported, ${(totalBytes / 1048576).toFixed(1)} MB in all, largest ${biggest[1]} ${(biggest[0] / 1024).toFixed(0)} KB; ${compared} poses compared`);
 console.log(`worst vertex ${worstAll[0].toFixed(5)} model units at ${worstAll[1]}`);
 check(glbs.size === models.length && models.length === 217, `all ${models.length} models export (Brian, 67 monsters, 8 bosses, 141 NPCs)`);
+// The NPC animations the game's code never sets: every call that sets one is in main's C, and the decompilation types only the entries those calls
+// play (its docs/NPCS.md, "The animations the code plays": 177 of the 466). The viewer marks the rest "not played", from the index.
+{
+    const IX = new globalThis.EltaleIndex.Index(globalThis.ELTALE_CATALOGUE);
+    let entries = 0, notPlayed = 0, unmatched = 0;
+    for (const n of C.listNpcModels(rom)) {
+        const all = C.listAnims(C.npcMemory(rom, n), n.md, n.base, n.size), listed = IX.listed(n.users[0].thing, all);
+        entries += all.length;
+        if (!listed) { unmatched++; continue; }
+        notPlayed += all.filter((e, i) => !listed.has(i)).length;
+    }
+    check(entries === 466 && notPlayed === 177 && unmatched === 0, `NPC animations: ${notPlayed} of ${entries} marked "not played", as the decompilation types them (177 of 466); ${unmatched} models without an index model`);
+}
 check(counts.length === 0, `every pose has the game's triangle count (${counts.length} differ) ${counts.slice(0, 10).join('; ')}`);
 check(over.length === 0, `every vertex within 0.5 model units of the game's (${over.length} models over) ${over.slice(0, 12).join('; ')}`);
 

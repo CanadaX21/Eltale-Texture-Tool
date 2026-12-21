@@ -46,10 +46,10 @@
         /** A key's command in this ROM: { list, n, place, now }; throws, saying why, where there is none. */
         place(key) {
             const m = KEY.exec(key), f = m && this.index.file(m[1]);
-            if (!m) throw new Error(`${key} doesn\u2019t name a colour`);
-            if (!f || !isList(f) || !f.build) throw new Error(`${m[1]} isn\u2019t a display list of this ROM`);
+            if (!m) throw new Error(`${key} does not identify a colour command`);
+            if (!f || !isList(f) || !f.build) throw new Error(`${m[1]} is not a display list in this ROM`);
             const at = this.commands(f)[+m[2]];
-            if (at === undefined) throw new Error(`${this.name(f)} has ${this.commands(f).length} colours in this ROM, not ${+m[2] + 1}`);
+            if (at === undefined) throw new Error(`${this.name(f)} has ${this.commands(f).length} colour commands in this ROM, not ${+m[2] + 1}`);
             return { list: f, n: +m[2], place: at, now: this.at(at) };
         }
         name(f) { return f.path.replace(/^assets\//, ''); }
@@ -62,14 +62,14 @@
             const colours = new Map(), unread = new Map(), refused = [];
             const shut = why => ({ colours, unread, refused: [why], locked: why });
             if (raw === undefined || raw === null) return { colours, unread, refused };
-            if (typeof raw !== 'object' || Array.isArray(raw)) return shut(`${FILE} doesn\u2019t hold a list of colours. Correct it or take it out of the folder`);
-            if (raw.unreadable) return shut(`${FILE} can\u2019t be read (${raw.unreadable}). Correct it or take it out of the folder`);
+            if (typeof raw !== 'object' || Array.isArray(raw)) return shut(`${FILE} does not contain a list of colour changes. Correct it or remove it from the folder`);
+            if (raw.unreadable) return shut(`${FILE} cannot be read (${raw.unreadable}). Correct it or remove it from the folder`);
             if (raw.format !== FORMAT || !raw.colours || typeof raw.colours !== 'object' || Array.isArray(raw.colours))
-                return shut(`${FILE}: its form (${JSON.stringify(raw.format)}) is not one this version reads. Take it out of the folder`);
+                return shut(`${FILE}: its format (${JSON.stringify(raw.format)}) is not supported. Remove it from the folder`);
             for (const [k, c] of Object.entries(raw.colours)) {
                 if (!KEY.test(k) || !c || !isColour(c.was) || !isColour(c.to)) {
                     unread.set(k, c);
-                    refused.push(`${FILE}: ${k} needs the colour it was and the colour it is to become, each three numbers from 0 to 255`);
+                    refused.push(`${FILE}: ${k} needs its original and new colours, each as three numbers from 0 to 255`);
                 } else colours.set(k, { was: c.was.slice(), to: c.to.slice() });
             }
             return { colours, unread, refused };
@@ -91,7 +91,7 @@
                 let p;
                 try { p = this.place(key); } catch (e) { refused.push(`${FILE}: ${key}: ${e.message}`); continue; }
                 if (same(p.now, to)) continue;         // this build has it already
-                if (!same(p.now, was)) { refused.push(`${FILE}: colour ${p.n + 1} of ${this.name(p.list)} is ${p.now.join(', ')} in this ROM, but the change was made from ${was.join(', ')}. Take it out and choose the colour again`); continue; }
+                if (!same(p.now, was)) { refused.push(`${FILE}: colour ${p.n + 1} of ${this.name(p.list)} is ${p.now.join(', ')} in this ROM, but the change was made from ${was.join(', ')}. Remove this change and choose the colour again`); continue; }
                 writes.push({ key, list: p.list, n: p.n, place: p.place, was: p.now, to });
             }
             return { writes, refused };

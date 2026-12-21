@@ -183,9 +183,9 @@ refused(d, z('one_picture'), 'a picture with a kept edit', 'other work of yours'
 wr(rd(d, third), d, f)
 refused(d, z('one_picture'), 'a kept edit and another on top that is not kept', 'other work of yours')
 wr(rd(orig(d, f)), d, f)
-refused(d, z('one_picture'), 'a kept edit that is not in its file', 'is not in the file')
+refused(d, z('one_picture'), 'a kept edit that is not in its file', 'is not applied to the file')
 wr(b'\x89PNG\r\n\x1a\nbroken', d, f)
-refused(d, z('one_picture'), 'a picture that cannot be read', 'problem(s) stop this run')
+refused(d, z('one_picture'), 'a picture that cannot be read', 'problem(s) prevent this run')
 
 d = copy()      # the kept edit is the very picture that the zip was made from: it must not be lost on the way
 wr(rd(orig(d, f)), d, f)
@@ -196,7 +196,7 @@ wr(tex.encode(), d, g)
 refused(d, z('colours'), 'a list with an edit that is not kept', 'an edit that is not kept')
 save(d, g)
 wr(text.encode(), d, g)
-refused(d, z('colours'), 'a list whose kept change is not in the file', 'is not in the file')
+refused(d, z('colours'), 'a list whose kept change is not in the file', 'is not applied to the file')
 assert keeper(d, 'restore', g)[0] == 0
 before = tree(d)
 code, out = run(d, z('colours'))
@@ -220,14 +220,14 @@ a, b = 'gMonSet0Tex_079', 'gMonSet0Tex_075'
 swapped = t5.replace(a, '@').replace(b, a).replace('@', b)
 assert swapped != t5 and greys[2] == greys[4]
 for what, p, new, says in (
-        ('a list whose colour the developer changed', g, text.replace(first, red), 'sets other colours'),
-        ('a list where another colour was made the same as the one to change', g, text.replace(second, first), 'sets other colours'),
-        ('a list with the same colour command put in before', g, text.replace(first, first + ',\n    ' + first), 'sets other colours'),
-        ('a colour command that is commented out', g, text.replace(first + ',', '/* ' + first + ', */'), 'sets other colours'),
-        ('a colour command commented out, another in its place', g, text.replace(first + ',', '// ' + first + ',\n    ' + red + ','), 'sets other colours'),
+        ('a list whose colour the developer changed', g, text.replace(first, red), 'sets different colours'),
+        ('a list where another colour was made the same as the one to change', g, text.replace(second, first), 'sets different colours'),
+        ('a list with the same colour command put in before', g, text.replace(first, first + ',\n    ' + first), 'sets different colours'),
+        ('a colour command that is commented out', g, text.replace(first + ',', '/* ' + first + ', */'), 'sets different colours'),
+        ('a colour command commented out, another in its place', g, text.replace(first + ',', '// ' + first + ',\n    ' + red + ','), 'sets different colours'),
         ('a list with parts under a condition', g, text.replace('    ' + first + ',', '#if 0\n    ' + first + ',\n#endif'), '#if'),
         ('a colour written with a name', g, text.replace(first, 'gsDPSetPrimColor(0, 0, RED, 0x51, 0x59, 0xFF)'), 'line '),
-        ('two parts drawn in the other order, the colours the same', h, swapped, 'draws other things')):
+        ('two parts drawn in the other order, the colours the same', h, swapped, 'for different surfaces')):
     d = copy()
     assert new != rd(d, p).decode(), what
     wr(new.encode(), d, p)
@@ -288,7 +288,7 @@ wd, ht, rowsx, _ = pypng.Reader(bytes=rd(d, f)).asRGBA8()
 flat = b''.join(bytes(r) for r in rowsx)
 wr(png(wd * 2, ht // 2, 6, b''.join(b'\0' + flat[i * wd * 8:(i + 1) * wd * 8] for i in range(ht // 2))), d, f)
 save(d, f)
-refused(d, z('one_picture'), 'the same bytes in another shape', 'holds another picture')
+refused(d, z('one_picture'), 'the same bytes in another shape', 'contains a different image')
 
 ci = next(p for p in listed(z('every_format'))['pictures'] if p.get('palette') and p['palette']['id'] in w)
 d = copy()
@@ -415,12 +415,12 @@ refused(d, tmp, 'half a zip', 'cannot be read as a zip')
 bomb = png(one['width'], one['height'], 6, b'\0' * (200 << 20))
 P, N = 'one_picture', 'eltale_decomp_edits.json'
 for what, says, src, fn in (
-        ('another picture under the name', 'not the picture', P, lambda fs: fs.update({pic: another})), ('a picture that unpacks to 200 MB', 'not the picture', P, lambda fs: fs.update({pic: bomb})),
+        ('another picture under the name', 'not the image', P, lambda fs: fs.update({pic: another})), ('a picture that unpacks to 200 MB', 'not the image', P, lambda fs: fs.update({pic: bomb})),
         ('no list', 'has no ' + N, P, lambda fs: fs.update({N: None})), ('no picture', 'has no ' + pic, P, lambda fs: fs.update({pic: None})), ('a list that is no JSON', 'damaged', P, lambda fs: fs.update({N: b'{'})),
         ('a list of a hundred thousand brackets', 'damaged', P, lambda fs: fs.update({N: b'[' * 100000})), ('a later version', 'version 2', P, edit_list(lambda e_: e_.update(version=2))),
         ('another tool\'s list', 'not a list of edits', P, edit_list(lambda e_: e_.update(what='x'))), ('an identity that is a path', 'damaged', P, edit_list(lambda e_: e_['pictures'][0].update(id='../../etc/passwd'))),
-        ('an identity the clone has not', 'no such file', P, edit_list(lambda e_: e_['pictures'][0].update(id='asset-99999'))), ('an identity of another kind of file', 'another format', P, edit_list(lambda e_: e_['pictures'][0].update(id='asset-10983'))),
-        ('a wrong size', 'not the picture', P, edit_list(lambda e_: e_['pictures'][0].update(width=4))), ('a picture twice', 'damaged', P, edit_list(lambda e_: e_['pictures'].append(dict(e_['pictures'][0])))),
+        ('an identity the clone has not', 'no such file', P, edit_list(lambda e_: e_['pictures'][0].update(id='asset-99999'))), ('an identity of another kind of file', 'different format', P, edit_list(lambda e_: e_['pictures'][0].update(id='asset-10983'))),
+        ('a wrong size', 'not the image', P, edit_list(lambda e_: e_['pictures'][0].update(width=4))), ('a picture twice', 'damaged', P, edit_list(lambda e_: e_['pictures'].append(dict(e_['pictures'][0])))),
         ('a hash that is none', 'damaged', P, edit_list(lambda e_: e_['pictures'][0].update(after='x'))), ('not_carried that is no list of reasons', 'damaged', P, edit_list(lambda e_: e_.update(not_carried=['x']))),
         ('no word of its ROM', 'damaged', P, edit_list(lambda e_: e_.pop('made_from'))), ('a colour past the end of its list', 'damaged', 'colours', edit_list(lambda e_: e_['colours'][0].update(number=40))),
         ('a colour out of range', 'damaged', 'colours', edit_list(lambda e_: e_['colours'][0].update(to=[1, 2, 300]))), ('true for a number', 'damaged', 'colours', edit_list(lambda e_: e_['colours'][0].update(to=[1, 2, True]))),
@@ -432,7 +432,7 @@ check(code == 0 and '\x1b' not in out and 'nothing to do' in out, 'control codes
 os.makedirs(os.path.join(TOP, 'nowhere'))
 refused(os.path.join(TOP, 'nowhere'), z('mixed'), 'a folder that is no clone', 'not a clone')
 wr(b'', d, 'assets/.split_running')
-refused(d, z('mixed'), 'a clone whose ./configure was cut off', 'cut off')
+refused(d, z('mixed'), 'a clone whose ./configure was cut off', 'interrupted')
 os.remove(os.path.join(d, 'assets/.split_running'))
 os.remove(os.path.join(d, 'assets/.asset_state.tsv'))
 refused(d, z('mixed'), 'a clone that was never configured', 'run ./configure')

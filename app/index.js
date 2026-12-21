@@ -98,12 +98,24 @@
         }
         /** Where a thing is met or lives, each place once, in the index's order. */
         places(e) { return [...new Set([...(e.placed || []), ...(e.met_in || [])].map(p => p.place).filter(Boolean))]; }
-        /** An animation's role by the index, for the model whose animations have these parts and frames. */
-        roles(e, anims) {
+        /** The index's model of a thing whose animations have these parts and frames, or null. */
+        model(e, anims) {
             const models = (e && e.models) || [];
             const fits = m => m.animations.length <= anims.length && m.animations.every(a => anims[a.number] && a.parts === anims[a.number].count && a.frames === anims[a.number].frames);
-            const m = models.find(fits) || (models.length === 1 ? models[0] : null);
+            return models.find(fits) || (models.length === 1 ? models[0] : null);
+        }
+        /** An animation's role by the index, for the model whose animations have these parts and frames. */
+        roles(e, anims) {
+            const m = this.model(e, anims);
             return new Map(m ? m.animations.filter(a => a.role).map(a => [a.number, a.role]) : []);
+        }
+        /**
+         * The numbers of the animations that the index lists for that model, or null without one. For a person these are the entries that the game's
+         * code plays; the decompilation keeps the rest of the table as raw data.
+         */
+        listed(e, anims) {
+            const m = this.model(e, anims);
+            return m ? new Set(m.animations.map(a => a.number)) : null;
         }
         /** Everything that says what a thing is, for a search. */
         words(e) { return [label(e), e.name && e.name.en, e.name && e.name.ja, e.game && e.game.constant, ...this.places(e), ...(e.places || []).flatMap(p => [p.en, p.ja])]; }
@@ -140,7 +152,7 @@
                 for (const e of p.owners) things.add(keyOf(e));
                 if (p.owners.length > 4) everyone.push({ title: p.id === own ? `All ${p.owners.length} that use it` : `All ${p.owners.length} that use ${short(p)}`, names: p.owners.map(label) });
                 if (p.id === own) {
-                    if (p.owners.length > 1) { ask = true; lines.push(`Used by ${whom(p.owners)}. The change shows on all of them.`); }
+                    if (p.owners.length > 1) { ask = true; lines.push(`Used by ${whom(p.owners)}. The change appears on all of them.`); }
                 } else if (p.asset.kind === 'texture' || p.asset.kind === 'palette') {
                     if (own) ask = true;
                     const w = whom(p.owners);
@@ -149,11 +161,11 @@
                 // drawn by code, or by what the index does not follow: it cannot be told by whom, and what lies there is there because several use it
                 if (!p.owners.length && p.file && p.file.path.includes('/shared/')) {
                     ask = true;
-                    lines.push(`The decompilation's index doesn't say who shows ${p.id === own ? 'this texture' : short(p)}. It is stored among shared art, so it may show in more than one place.`);
+                    lines.push(`The decompilation's index does not record which models draw ${p.id === own ? 'this texture' : short(p)}. It is stored with the shared assets, so the change may appear in more than one place.`);
                 }
                 for (const r of p.past) {
                     ask = true;
-                    lines.push(`It also shows on ${listed(r.owners.map(label)) || 'whatever draws ' + r.symbol}: the game's display list ${r.symbol} reads past the end of the texture stored before ${p.id === own ? 'this one' : short(p)}.`);
+                    lines.push(`The change also appears on ${listed(r.owners.map(label)) || 'whatever draws ' + r.symbol}, because the game's display list ${r.symbol} reads past the end of the texture stored before ${p.id === own ? 'this one' : short(p)}.`);
                 }
             }
             if (!own && things.size > 1) ask = true;

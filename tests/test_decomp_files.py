@@ -100,7 +100,7 @@ open(os.path.join(out, 'cut.png'), 'wb').write(good[:-20])
 made += ['crc_bad', 'cut']
 raw_png('grey2', [(b'IHDR', ih(4, 2, 2, 0)), (b'IDAT', idat([[0x1B], [0xE4]])), (b'IEND', b'')])
 
-unreadable = lambda m: m.startswith('not a PNG that can be read')
+unreadable = lambda m: m.startswith('not a valid PNG file')
 lines, apart = [], []
 for name in made:
     p = os.path.join(out, name + '.png')

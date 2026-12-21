@@ -76,9 +76,6 @@ async function replaceWith(path) {
 }
 
 try {
-    // ---------------------------------------------------------------- what Texture Tool 2 left in this browser
-    await b.go(PAGE);
-    await b.js(`new Promise((ok, no) => { const q = indexedDB.open('eltale-tool', 2); q.onupgradeneeded = () => { q.result.createObjectStore('files'); q.result.createObjectStore('imports'); }; q.onsuccess = () => { const db = q.result, t = db.transaction(['files', 'imports'], 'readwrite'); t.objectStore('imports').put(new Uint8Array([137, 80, 78, 71]), 'tex_86F770_16x1_rgba16.png'); t.objectStore('files').put({ ad74e8: [16, 160, 64] }, 'tints'); t.oncomplete = () => { db.close(); ok(); }; t.onerror = () => no(t.error); }; q.onerror = () => no(q.error); })`);
 
     // ---------------------------------------------------------------- A: no folder chosen
     console.log('--- browser storage and downloads');
@@ -88,11 +85,7 @@ try {
     check(await b.until(`!document.querySelector('#forget').hidden`), 'the ROM opens and is remembered');
     check(/Export all 3,466 files/.test(await b.text('#exportWhole')), 'the Textures tab offers ' + await b.text('#exportWhole'));
     await b.click('#tabs [data-tab=edits]');
-    check(await b.until(`document.querySelector('#editList').textContent.includes('Texture Tool 1 or 2 kept')`, 5000), 'the old version\u2019s storage is named: ' + (await b.text('#editList')).slice(0, 90));
-    const old = await b.download('.zip', () => b.clickText('#editList button', 'Download them'));
-    const oldFiles = old ? await I.readZip(Deno.readFileSync(`${OUT}/downloads/${old}`)) : [];
-    check(oldFiles.map(f => f.path).sort().join() === 'textures/tex_86F770_16x1_rgba16.png,tints.json', 'and offered back as it was: ' + oldFiles.map(f => f.path).join(', '));
-    check(await b.text('#tabEdits') === 'Edits', 'none of it counts as an edit');
+    check(await b.text('#tabEdits') === 'Edits', 'a fresh browser has no edits');
 
     // the models' textures are the files that hold what they draw
     await hound();
@@ -116,9 +109,9 @@ try {
 
     // refused replacements leave everything alone
     await replaceWith(OUT + '/wrong size.png');
-    check(await b.until(`document.querySelector('#texNote').textContent.includes('must stay')`, 8000), 'a picture of the wrong size: ' + (await b.text('#texNote')).slice(0, 80));
+    check(await b.until(`document.querySelector('#texNote').textContent.includes('must remain')`, 8000), 'a picture of the wrong size: ' + (await b.text('#texNote')).slice(0, 80));
     await replaceWith(OUT + '/not a picture.png');
-    check(await b.until(`document.querySelector('#texNote').textContent.includes('not a PNG')`, 8000), 'something not a picture: ' + (await b.text('#texNote')).slice(0, 80));
+    check(await b.until(`document.querySelector('#texNote').textContent.includes('not a valid PNG')`, 8000), 'something not a picture: ' + (await b.text('#texNote')).slice(0, 80));
     check(await b.text('#tabEdits') === 'Edits', 'neither was kept');
 
     // a real one, under a name of the person's own
@@ -150,16 +143,16 @@ try {
     await b.clickText('#texPreview button', 'Undo replace');
     check(await b.until(`document.querySelector('#tabEdits').textContent === 'Edits'`, 8000), 'Undo replace takes it out');
 
-    // a folder of edits: the export, one file painted, and a file named the way Texture Tool 2 named them
+    // a folder of edits: the export, one file painted, and a file at a path that matches no texture
     const bulk = OUT + '/bulk';
     for (const f of zip) { Deno.mkdirSync(bulk + '/' + f.path.slice(0, f.path.lastIndexOf('/')), { recursive: true }); Deno.writeFileSync(bulk + '/' + f.path, f.bytes); }
     Deno.writeFileSync(bulk + '/' + row.path, paintedPng);
     const bulkZip = OUT + '/bulk.zip';
-    Deno.writeFileSync(bulkZip, (await import('file:///' + REPO.replace(/^\//, '') + '/app/model_export.js'), globalThis.ModelExport.makeZip(walk(bulk).map(f => [f.path, f.bytes]).concat([['old/tex_86F770_16x1_rgba16.png', paintedPng]]))));
+    Deno.writeFileSync(bulkZip, (await import('file:///' + REPO.replace(/^\//, '') + '/app/model_export.js'), globalThis.ModelExport.makeZip(walk(bulk).map(f => [f.path, f.bytes]).concat([['mine/my_texture.png', paintedPng]]))));
     await b.click('#tabs [data-tab=edits]');
     await b.feed('#addFilesInput', [bulkZip]);
     check(await b.until(`document.querySelector('#tabEdits').textContent === 'Edits (1)'`, 20000), `adding ${zip.length + 1} files keeps the one that changed: ${(await status()).slice(0, 80)}`);
-    check((await b.text('#editNote')).includes('Texture Tool 1 and 2'), 'and refuses the old name, saying why: ' + (await b.text('#editNote')).split('\n')[1]?.slice(0, 100));
+    check((await b.text('#editNote')).includes('mine/my_texture.png: the path matches no texture or palette in the game'), 'and refuses the unknown path, saying why: ' + (await b.text('#editNote')).split('\n')[1]?.slice(0, 100));
     for (let i = 0; i < 10 && await b.js(`document.querySelector('#editList button') !== null && document.querySelector('#editList button').textContent === '×'`); i++) { await b.click('#editList button'); await sleep(250); }
 
     // a grey texture's colour
@@ -230,18 +223,12 @@ try {
     console.log('--- a working folder');
     const LOCAL = `http://127.0.0.1:${HTTP}/Eltale%20Asset%20Explorer.html?opfs=1`;
     await open(LOCAL);
-    // a folder Texture Tool 2 worked in is refused, and left as it is
-    await b.js(`(async () => { const d = await navigator.storage.getDirectory(); await d.getDirectoryHandle('import', { create: true }); const w = await (await d.getFileHandle('tints.json', { create: true })).createWritable(); await w.write('{}'); await w.close(); })()`);
-    const listing = `(async () => { const d = await navigator.storage.getDirectory(), out = []; for await (const [n] of d.entries()) out.push(n); return out.sort().join(); })()`;
-    const was = await b.js(listing);
+    // a folder that already holds files of its own: it is used, and they are left as they are
+    await b.js(`(async () => { const d = await navigator.storage.getDirectory(); await d.getDirectoryHandle('my_notes', { create: true }); const w = await (await d.getFileHandle('readme.txt', { create: true })).createWritable(); await w.write('mine'); await w.close(); })()`);
+    const mineText = `(async () => { const d = await navigator.storage.getDirectory(); const names = []; for await (const [n] of d.entries()) names.push(n); return names.includes('my_notes') + ':' + await (await (await d.getFileHandle('readme.txt')).getFile()).text(); })()`;
     await b.click('#tabs [data-tab=edits]');
     await b.click('#workChoose');
-    check(await b.until(`!document.querySelector('#ask').hidden && document.querySelector('#askLines').textContent.includes('Texture Tool 1 or 2')`, 8000), 'an old working folder is refused: ' + (await b.text('#askLines')).slice(0, 90));
-    await b.click('#askNo');
-    check(await b.js(listing) === was && !(await b.text('#workInfo')).startsWith('Using'), 'and left exactly as it was: ' + was);
-    await b.js(`(async () => { const d = await navigator.storage.getDirectory(); await d.removeEntry('import', { recursive: true }); await d.removeEntry('tints.json'); })()`);
-    await b.click('#workChoose');
-    check(await b.until(`document.querySelector('#workInfo').textContent.startsWith('Using')`, 8000), 'an empty folder is used: ' + (await b.text('#workInfo')).slice(0, 70));
+    check(await b.until(`document.querySelector('#workInfo').textContent.startsWith('Using')`, 8000), 'a folder with files of its own is used: ' + (await b.text('#workInfo')).slice(0, 70));
     await hound();
     await pick(row.path);
     await b.click('#thisthumb');
@@ -271,6 +258,7 @@ try {
     for (const [p, bytes] of edits) { Deno.mkdirSync(OUT + '/folder_edits/' + p.slice(0, p.lastIndexOf('/') + 1), { recursive: true }); Deno.writeFileSync(OUT + '/folder_edits/' + p, Uint8Array.from(bytes)); }
     r = python([APPDIR + '/python/build_rom.py', OUT + '/folder_edits', '--rom', ROM_PATH, '--out', OUT + '/python3.z64']);
     check(r.ok && same(Deno.readFileSync(OUT + '/python3.z64'), Deno.readFileSync(OUT + '/python2.z64')), 'the edits folder, as it is, builds the same ROM with build_rom.py');
+    check(await b.js(mineText) === 'true:mine', 'the folder\u2019s own files are as they were');
     // Export into the folder: a file in export/ that differs from the game's is left as it is; the others are written
     await b.js(`(async () => { let d = await navigator.storage.getDirectory(); for (const x of ${JSON.stringify(('export/' + row.path).split('/').slice(0, -1))}) d = await d.getDirectoryHandle(x, { create: true }); const w = await (await d.getFileHandle(${JSON.stringify(row.file)}, { create: true })).createWritable(); await w.write(new Uint8Array(${JSON.stringify([...otherPng])})); await w.close(); })()`);
     await b.click('#tabs [data-tab=tex]');

@@ -109,15 +109,15 @@ class Index:
         for p in pictures:
             if p['id'] == own:
                 if len(p['owners']) > 1:
-                    out.append('Used by %s. The change shows on all of them.' % whom(p['owners']))
+                    out.append('Used by %s. The change appears on all of them.' % whom(p['owners']))
             else:
                 w = whom(p['owners'])
                 out.append('%s %s%s.' % ('It also changes' if own else 'It changes', short(p), ', used by ' + w if w else ''))
             if not p['owners'] and p['file'] and '/shared/' in p['file']['path']:
-                out.append("The decompilation's index doesn't say who shows %s. It is stored among shared art, so it may show in more than one place."
+                out.append("The decompilation's index does not record which models draw %s. It is stored with the shared assets, so the change may appear in more than one place."
                            % ('this texture' if p['id'] == own else short(p)))
             for r in p['past']:
-                out.append("It also shows on %s: the game's display list %s reads past the end of the texture stored before %s."
+                out.append("The change also appears on %s, because the game's display list %s reads past the end of the texture stored before %s."
                            % (listed([self.label(e) for e in r['owners']]) or 'whatever draws ' + r['symbol'], r['symbol'],
                               'this one' if p['id'] == own else short(p)))
         if rest:

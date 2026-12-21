@@ -64,26 +64,26 @@ def find_rom(folder):
         if is_original(p):
             return os.path.abspath(p)
         print('That is not the original Japanese ROM (see the hashes in README.md).')
-    raise SystemExit('No original ROM, so nothing was written.')
+    raise SystemExit('Without the original ROM, nothing was written.')
 
 
 def export(rom):
     if os.path.isdir(rom):
-        raise SystemExit('That is a folder. Drop your ROM here. Edited folders go on "%s".' % BUILD_BAT)
+        raise SystemExit('That is a folder. Drop your ROM onto this file; edited folders go onto "%s".' % BUILD_BAT)
     out = os.path.join(os.path.dirname(rom), EX.DEFAULT_OUT)
     if os.path.exists(os.path.join(out, 'manifest.csv')):
-        raise SystemExit('"%s" already holds an export, so it was left alone in case you edited anything inside it. Rename or delete that folder to export again. '
+        raise SystemExit('"%s" already contains an export, so it was not modified, in case you edited files inside it. Rename or delete that folder to export again. '
                          'Nothing was written.' % out)
     EX.main([rom, '--out', out])
     remember(rom)
     print('\nDone. The textures and palettes are in:\n  %s' % out)
-    print('\nCopy the files you want to change into a folder of your own, keeping their folders from assets down, and edit them there with the same')
-    print('width and height. Then drag that folder onto "%s".' % BUILD_BAT)
+    print('\nCopy the files you want to change into a separate folder, keeping their paths from assets downwards, and edit them there')
+    print('without changing their width or height. Then drag that folder onto "%s".' % BUILD_BAT)
 
 
 def build(folder):
     if not os.path.isdir(folder):
-        raise SystemExit('That is a file. Drop the folder holding your edited files here. Your ROM goes on "%s".' % EXPORT_BAT)
+        raise SystemExit('That is a file. Drop the folder that contains your edited files onto this file; your ROM goes onto "%s".' % EXPORT_BAT)
     folder = os.path.abspath(folder)
     rom = find_rom(folder)
     out = folder.rstrip('\\/') + '.z64'

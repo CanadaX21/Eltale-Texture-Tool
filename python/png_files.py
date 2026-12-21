@@ -41,14 +41,14 @@ def read(data):
     except Unreadable:
         raise
     except Exception:
-        raise Unreadable('not a PNG that can be read (its data is not valid)')
+        raise Unreadable('not a valid PNG file (invalid data)')
 
 
 def _read(data):
     def cannot(why):
-        return Unreadable('not a PNG that can be read (%s)' % why)
+        return Unreadable('not a valid PNG file (%s)' % why)
     if data[:8] != SIGNATURE:
-        raise cannot('it has no PNG signature')
+        raise cannot('no PNG signature')
     head = plte = trns = sbit = None
     ended = in_data = past_data = False
     idat, o = [], 8
@@ -56,23 +56,23 @@ def _read(data):
         n, kind = struct.unpack('>I4s', data[o:o + 8])
         name = kind.decode('latin-1')
         if o + 12 + n > len(data):
-            raise cannot('its %s chunk is cut short' % name)
+            raise cannot('its %s chunk is truncated' % name)
         if zlib.crc32(data[o + 4:o + 8 + n]) != struct.unpack('>I', data[o + 8 + n:o + 12 + n])[0]:
-            raise cannot('its %s chunk is damaged' % name)
+            raise cannot('its %s chunk fails its CRC check' % name)
         d = data[o + 8:o + 8 + n]
         o += 12 + n
         if head is None and kind != b'IHDR':
-            raise cannot('it does not begin with its header')
+            raise cannot('IHDR is not the first chunk')
         if kind == b'IHDR':
             if head is not None:
-                raise cannot('it has two headers')
+                raise cannot('more than one IHDR chunk')
             if n != 13:
-                raise cannot('its header is not valid')
+                raise cannot('invalid IHDR chunk')
             head = struct.unpack('>IIBBBBB', d)
             continue
         if kind == b'IDAT':
             if past_data:
-                raise cannot('its image data is split by other chunks')
+                raise cannot('the IDAT chunks are not consecutive')
             in_data = True
             idat.append(d)
             continue
@@ -83,52 +83,52 @@ def _read(data):
             break
         if kind in (b'PLTE', b'tRNS', b'sBIT'):
             if in_data:
-                raise cannot('its %s chunk comes after its image data' % name)
+                raise cannot('its %s chunk follows the image data' % name)
             if kind == b'PLTE':
                 if plte is not None:
-                    raise cannot('it has two palettes')
+                    raise cannot('more than one PLTE chunk')
                 plte = d
             elif kind == b'tRNS':
                 if trns is not None:
-                    raise cannot('it has two tRNS chunks')
+                    raise cannot('more than one tRNS chunk')
                 if head[3] == 3 and plte is None:
-                    raise cannot('its tRNS chunk comes before its palette')
+                    raise cannot('the tRNS chunk precedes the PLTE chunk')
                 trns = d
             else:
                 if sbit is not None:
-                    raise cannot('it has two sBIT chunks')
+                    raise cannot('more than one sBIT chunk')
                 sbit = d
     if head is None or not idat:
-        raise cannot('a chunk it needs is missing')
+        raise cannot('missing IHDR or IDAT chunk')
     if not ended:
-        raise cannot('it has no end (IEND)')
+        raise cannot('missing IEND chunk')
     w, h, depth, type, comp, filt, interlace = head
     channels = CHANNELS.get(type)
     if not channels or depth not in DEPTHS[type] or not w or not h or comp != 0 or filt != 0 or interlace > 1:
-        raise cannot('its header is not valid')
+        raise cannot('invalid IHDR chunk')
     if w * h > MAX_PIXELS:
-        raise cannot('it is %dx%d, larger than any texture of the game' % (w, h))
+        raise cannot('it is %dx%d, larger than any texture in the game' % (w, h))
     if plte is not None and type in (0, 4):
-        raise cannot('it has a palette, which a grey image may not have')
+        raise cannot('a greyscale image may not have a PLTE chunk')
     if plte is not None and (not plte or len(plte) % 3 or len(plte) // 3 > 256 or type == 3 and len(plte) // 3 > 1 << depth):
-        raise cannot('its palette is not valid')
+        raise cannot('invalid PLTE chunk')
     if type == 3 and plte is None:
-        raise cannot('its palette is missing')
+        raise cannot('missing PLTE chunk')
     if trns is not None and type in (4, 6):
-        raise cannot('it has a tRNS chunk, which an image with alpha may not have')
+        raise cannot('an image with an alpha channel may not have a tRNS chunk')
     if trns is not None and (type == 0 and len(trns) != 2 or type == 2 and len(trns) != 6 or type == 3 and len(trns) > len(plte) // 3):
-        raise cannot('its tRNS chunk is not valid')
+        raise cannot('invalid tRNS chunk')
     if sbit is not None and (len(sbit) != {0: 1, 2: 3, 3: 3, 4: 2, 6: 4}[type] or any(v < 1 or v > (8 if type == 3 else depth) for v in sbit)):
-        raise cannot('its sBIT chunk is not valid')
+        raise cannot('invalid sBIT chunk')
     stream = b''.join(idat)
     try:
         z = zlib.decompressobj()
         raw = z.decompress(stream)
     except zlib.error:
-        raise cannot('its image data is damaged')
+        raise cannot('corrupt image data')
     # the zlib stream ends where the image data ends, with its checksum: decoders differ in what they let pass otherwise
     if not z.eof or z.unused_data or len(stream) < 6 or zlib.adler32(raw) & 0xFFFFFFFF != struct.unpack('>I', stream[-4:])[0]:
-        raise cannot('its image data is damaged')
+        raise cannot('corrupt image data')
     passes = PASSES if interlace else ((0, 0, 1, 1),)
 
     def size(x0, y0, dx, dy):
@@ -136,7 +136,7 @@ def _read(data):
         return ph * (1 + -(-(pw * channels * depth) // 8)) if pw > 0 and ph > 0 else 0
     want = sum(size(*p) for p in passes)
     if len(raw) != want:
-        raise cannot('its image data is cut short' if len(raw) < want else 'it has more image data than its size')
+        raise cannot('truncated image data' if len(raw) < want else 'more image data than its dimensions require')
     samples = [0] * (w * h * channels)
     bpp = max(1, channels * depth // 8)
     at = 0
@@ -150,7 +150,7 @@ def _read(data):
             f, line = raw[at], bytearray(raw[at + 1:at + 1 + stride])
             at += 1 + stride
             if f > 4:
-                raise cannot('a row has an unknown filter')
+                raise cannot('a row uses an unknown filter type')
             for i in range(stride):
                 a = line[i - bpp] if i >= bpp else 0
                 b = prev[i]

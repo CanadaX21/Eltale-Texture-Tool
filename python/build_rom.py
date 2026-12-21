@@ -63,26 +63,26 @@ def build(rom, folder, catalogue=None, strict=False, all_copies=False):
         refused = str(e).split('\n')
         raise SystemExit('Nothing was written. %d file(s) could not be used:\n  %s' % (len(refused), '\n  '.join(refused)))
     if new is None:
-        raise SystemExit('No texture or palette files found in "%s". Nothing was written.' % folder)
+        raise SystemExit('No texture or palette files were found in "%s". Nothing was written.' % folder)
     return new, lines, opened
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('folder', help='the folder holding your edited files')
-    ap.add_argument('--rom', help='your original Japanese ROM (.z64, .v64 or .n64), or a ROM you built from the decompilation (with --catalogue)')
+    ap.add_argument('folder', help='the folder that contains your edited files')
+    ap.add_argument('--rom', help='your original Japanese ROM (.z64, .v64 or .n64), or a ROM built from the decompilation (with --catalogue)')
     ap.add_argument('--out', default='my_mod.z64', help='the new ROM to write (default: my_mod.z64)')
-    ap.add_argument('--strict', action='store_true', help='refuse an image with a colour that is not in its palette, instead of moving it to the nearest palette colour')
-    ap.add_argument('--all-copies', action='store_true', help='also write the change to identical copies of the picture elsewhere in the ROM')
-    ap.add_argument('--catalogue', help='the catalogue your decompilation build wrote (build/eltail.jp.catalogue.json), for the ROM it built')
+    ap.add_argument('--strict', action='store_true', help='reject an image that contains a colour outside its palette, instead of mapping it to the nearest palette colour')
+    ap.add_argument('--all-copies', action='store_true', help='also write each change to identical copies of the image elsewhere in the ROM')
+    ap.add_argument('--catalogue', help='the catalogue written by your decompilation build (build/eltail.jp.catalogue.json), for the ROM from the same build')
     a = ap.parse_args(argv)
     if not a.rom:
-        raise SystemExit('Give the path to your original Japanese ROM:  python build_rom.py my_folder --rom "my rom.z64" --out my_mod.z64')
+        raise SystemExit('Specify the path to your original Japanese ROM, for example:  python build_rom.py my_folder --rom "my rom.z64" --out my_mod.z64')
     src = IM.load_rom(a.rom)
     if not a.catalogue and hashlib.sha1(src).hexdigest() != IM.JP_SHA1:
         raise SystemExit(EX.not_original(a.rom, src))
     if os.path.exists(a.out) and os.path.samefile(a.out, a.rom):       # also another spelling of the same file
-        raise SystemExit('--out is the input ROM. The ROM you give is never overwritten. Nothing was written.')
+        raise SystemExit('--out names the input ROM, which is never overwritten. Nothing was written.')
     if not os.path.isdir(a.folder):
         raise SystemExit('%s is not a folder. Nothing was written.' % a.folder)
     rom, lines, opened = build(src, a.folder, a.catalogue, a.strict, a.all_copies)

@@ -33,12 +33,12 @@
         const rest = new Set(reach.rest);
         for (const d of result.done) {
             const n = [...d.changes.keys()].filter(k => rest.has(k)).length;
-            if (n) left.push({ what: d.t.path, from: [d.t.path], bytes: n, why: 'these bytes belong to no file of the decompilation' });
+            if (n) left.push({ what: d.t.path, from: [d.t.path], bytes: n, why: 'these bytes are not part of any file in the decompilation' });
         }
         // with every colour of the list, in order: a number alone could meet another command of the same colour in a list that somebody changed.
         // A list that the decompilation keeps as raw words has no colour written in it to change.
         const words = result.colours.filter(c => EltaleIndex.RAW_LIST.test(c.list.path));
-        for (const c of words) left.push({ what: `colour ${c.n + 1} of ${c.list.path}`, from: [EltaleColours.FILE], bytes: 3, why: 'the decompilation stores this display list as raw numbers rather than as commands' });
+        for (const c of words) left.push({ what: `colour ${c.n + 1} of ${c.list.path}`, from: [EltaleColours.FILE], bytes: 3, why: 'the decompilation keeps this display list as raw data, because no known code draws it, so the change may have no visible effect in the game' });
         const colours = result.colours.filter(c => !words.includes(c)).map(c => ({ list: c.list.id, path: c.list.path, number: c.n, was: c.was.slice(), to: c.to.slice(), in_list: I.colours.commands(c.list).map(o => I.colours.at(o)) }));
         const edits = {
             what: WHAT, version: VERSION, application: version,
@@ -47,22 +47,23 @@
             builds: left.length ? null : sha(result.rom),
             pictures, colours, not_carried: left,
         };
-        files.unshift([LIST, new TextEncoder().encode(JSON.stringify(edits, null, 1) + '\n')], ['READ ME.txt', new TextEncoder().encode(readme(edits))]);
+        files.unshift([LIST, new TextEncoder().encode(JSON.stringify(edits, null, 1) + '\n')], ['README.txt', new TextEncoder().encode(readme(edits))]);
         return { edits, files, pictures, colours, left };
     }
 
     function readme(e) {
-        const L = [`Edits for the Eltale Monsters decompilation (https://github.com/CanadaX21/Eltale), saved by Eltale Asset Explorer ${e.application}.`, '',
-            `${e.pictures.length} texture(s) and ${e.colours.length} colour(s).`, '',
-            'To put them into your clone of the decompilation, keep this zip as it is, and run this in the clone\u2019s folder:', '',
-            '    python3 "<the Eltale Asset Explorer folder>/python/apply_to_decomp.py" "<this zip>"', '',
-            'The script finds each file by its identity and checks all of them before it changes anything. If a file holds other work',
-            'of yours, it names the file and changes nothing at all. It then keeps each change with the decompilation\u2019s own',
-            'tools/asset_patches.py, so that ./configure puts it back every time. Add --check to see what it would do without',
-            'changing anything.', '',
-            'The pictures under assets/ are complete PNGs, exactly as the decompilation stores them, so you can also open them. They',
-            'contain art from the original game: share them only as you would an edited texture, with people who own the game.', ''];
-        if (e.builds) L.push('If your clone held nothing but what your ROM held, it then builds the same ROM as Eltale Asset Explorer, SHA-1 ' + e.builds + '.', '');
+        const L = [`Edits for the Eltale decompilation (https://github.com/CanadaX21/Eltale), saved by Eltale Asset Explorer ${e.application}.`, '',
+            `${e.pictures.length} texture(s) and ${e.colours.length} colour change(s).`, '',
+            'To apply them to your clone of the decompilation, keep this zip unchanged and run this command in the clone\u2019s directory:', '',
+            '    python3 "<path to Eltale Asset Explorer>/python/apply_to_decomp.py" "<this zip>"', '',
+            'The script locates each file by its asset identity and validates every file before it changes anything. If a file',
+            'already contains other changes of yours, the script names it and makes no changes at all. It then records each change',
+            'with the decompilation\u2019s tools/asset_patches.py, so that ./configure reapplies it whenever it extracts the assets',
+            'again. Add --check to see what the script would do without changing anything.', '',
+            'The images under assets/ are complete PNG files in the form the decompilation stores, so you can also open them',
+            'directly. They contain artwork from the original game: share them only as you would share an edited texture, with',
+            'people who own the game.', ''];
+        if (e.builds) L.push('Provided that your clone contained no other changes, it then builds the same ROM as Eltale Asset Explorer, SHA-1 ' + e.builds + '.', '');
         if (e.not_carried.length) { L.push('NOT CARRIED OVER (make these changes in the decompilation by hand):'); for (const n of e.not_carried) L.push(`- ${n.what} (${n.bytes} bytes${n.from.length && n.from[0] !== n.what ? ', from ' + n.from.join(', ') : ''}): ${n.why}`); L.push(''); }
         return L.join('\n');
     }
