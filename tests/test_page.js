@@ -208,6 +208,24 @@ try {
     const manifestSame = all.find(f => f.path === 'manifest.csv'), pyManifest = pyAll.find(f => f.path === 'manifest.csv');
     check(!!manifestSame && same(manifestSame.bytes, pyManifest.bytes), 'and the same manifest.csv, byte for byte');
 
+    // only the original ROM is remembered: a ROM you built opens, and the next visit opens the original again
+    const origName = ROM_PATH.replaceAll('\\', '/').split('/').pop();
+    // its catalogue: the page's own, with the painted texture's new bytes, as a build of the decompilation would write it
+    const builtCat = structuredClone(globalThis.ELTALE_CATALOGUE), asset = builtCat.assets.find(x => x.id === row.id);
+    asset.build.sha1 = I.sha1(pythonRom.subarray(Number(asset.build.rom), Number(asset.build.rom) + Number(asset.build.size)));
+    asset.build.changed = true;
+    Deno.writeTextFileSync(OUT + '/python.catalogue.json', JSON.stringify(builtCat));
+    await b.feed('#catInput', [OUT + '/python.catalogue.json']);
+    await sleep(500);
+    await b.feed('#romInput', [OUT + '/python.z64']);
+    check(await b.until(`document.querySelector('#romName').textContent.startsWith('python.z64')`, 15000), 'a ROM you built opens with its catalogue: ' + (await b.text('#romName') || await b.text('#err')).slice(0, 90));
+    // what the browser keeps, read from its store once a write of 16 MB would have finished
+    const keptRom = `(async () => { const q = indexedDB.open('eltale-asset-explorer'); const db = await new Promise(ok => { q.onsuccess = () => ok(q.result); }); return await new Promise(ok => { const g = db.transaction('settings').objectStore('settings').get('rom'); g.onsuccess = () => { ok(g.result ? g.result.name : null); db.close(); }; }); })()`;
+    await sleep(4000);
+    check(await b.js(keptRom) === origName, 'and isn\u2019t remembered: the browser keeps the original');
+    await b.go(PAGE);
+    check(await b.until(`document.querySelector('#romName').textContent.startsWith(${JSON.stringify(origName)})`, 15000), 'the next visit opens the original: ' + (await b.text('#romName')).slice(0, 50));
+
     // ---------------------------------------------------------------- B: a folder
     console.log('--- a working folder');
     const LOCAL = `http://127.0.0.1:${HTTP}/Eltale%20Asset%20Explorer.html?opfs=1`;

@@ -7,7 +7,7 @@
 //     export/                   what Export writes
 //     build/                    the new ROM and its report
 //     for_the_decompilation/    what Save for the decompilation writes
-//     from_the_browser/         files this browser kept that differ from the folder's own at the same path
+//     from_the_browser/<time>/  files this browser kept that differ from the folder's own at the same path, a folder for each time
 // Without a chosen folder, or in a browser that can't open one, the changes live in this browser's own storage, and exports and ROMs come
 // as downloads. A folder or browser storage of Texture Tool 1 or 2 is never read as changes, nor changed: oldFolder() and oldBrowserFiles() find them.
 (function (root) {
@@ -96,10 +96,11 @@
             this.aside = [];
             // each move into a folder of its own, so that one set aside earlier is never written over
             const when = new Date().toISOString().replace(/[-:]/g, '').replace('T', '_').slice(0, 15);
+            this.asideFolder = 'from_the_browser/' + when;
             for (const f of kept) {
                 const b = there.get(f.path);
                 if (!b) await this.writeOut(EDITS + '/' + f.path, f.bytes);
-                else if (b.length !== f.bytes.length || b.some((v, i) => v !== f.bytes[i])) { await this.writeOut('from_the_browser/' + when + '/' + f.path, f.bytes); this.aside.push(f.path); }
+                else if (b.length !== f.bytes.length || b.some((v, i) => v !== f.bytes[i])) { await this.writeOut(this.asideFolder + '/' + f.path, f.bytes); this.aside.push(f.path); }
                 await act('edits', 'readwrite', s => s.delete(f.path));        // only once it is in the folder
             }
         }

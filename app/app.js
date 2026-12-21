@@ -1108,7 +1108,10 @@
         const own = mod.files.find(f => f.path === row.path), others = mod.files.filter(f => f !== own && fileOf(f) === row);
         if (own) await work.remove(own.path);
         await refreshEdits();
-        say(others.length ? `Took out ${row.path.slice('assets/'.length)}; ${others.map(f => f.path).join(', ')} in your folder is the same texture and was left as it is.` : 'Back to the original: ' + row.path.slice('assets/'.length));
+        const there = others.map(f => f.path).join(', ');
+        say(!others.length ? 'Back to the original: ' + row.path.slice('assets/'.length)
+            : own ? `Took out ${row.path.slice('assets/'.length)}; ${there} in your folder is the same texture and was left as it is.`
+            : `Nothing was taken out: this texture's edit is ${there} in your folder, which you put there. Move or delete it there to undo it.`);
     }
 
     /** Read the working folder, work out the ROM it makes, and show it. */
@@ -1596,7 +1599,7 @@
         }
         await refreshEdits();
     };
-    const aside = () => { if (work.aside && work.aside.length) { say(`The folder already had other versions of ${work.aside.length} of the files you edited in this browser. The folder\u2019s versions are used; the browser\u2019s are in its from_the_browser folder.`); work.aside = []; } };
+    const aside = () => { if (work.aside && work.aside.length) { say(`The folder already had other versions of ${work.aside.length} of the files you edited in this browser. The folder\u2019s versions are used; the browser\u2019s are in ${work.asideFolder}.`); work.aside = []; } };
     $('workChoose').onclick = () => chooseFolder().then(aside).catch(e => { if (e.name !== 'AbortError') fail(e); });
     $('workReconnect').onclick = async () => { await work.reconnect(); await refreshEdits(); aside(); };
     $('workLeave').onclick = async () => { await work.leaveFolder(); await refreshEdits(); };

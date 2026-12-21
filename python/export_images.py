@@ -22,7 +22,8 @@ def not_original(path, rom):
 def earlier_export(out):
     """'3' for a folder that holds an export of this version, '2' for one of Texture Tool 1 or 2, 'other' for a folder that holds anything
     else, None for no folder or an empty one"""
-    if not os.path.isdir(out) or not os.listdir(out):
+    # files a system keeps in every folder it shows don't make it a folder of someone's files
+    if not os.path.isdir(out) or not [n for n in os.listdir(out) if n not in ('.DS_Store', 'Thumbs.db', 'desktop.ini')]:
         return None
     p = os.path.join(out, 'manifest.csv')
     if not os.path.isfile(p):

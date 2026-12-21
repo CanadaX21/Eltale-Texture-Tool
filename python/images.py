@@ -520,6 +520,11 @@ class Colours:
         return writes, refused
 
 
+def no_constant(name):
+    """NaN and Infinity, which JSON doesn't have (Python reads them; the page doesn't)"""
+    raise ValueError('%s is not a number JSON has' % name)
+
+
 def read_colours(path):
     """colours.json as JSON, None where there is none or it is empty, {'unreadable': why} where it can't be read: as the page reads it"""
     if not os.path.exists(path):
@@ -527,7 +532,7 @@ def read_colours(path):
     try:
         with open(path, encoding='utf-8-sig') as f:
             text = f.read()
-        return json.loads(text) if text.strip() else None
+        return json.loads(text, parse_constant=no_constant) if text.strip() else None
     except (OSError, ValueError) as e:
         return dict(unreadable=str(getattr(e, 'strerror', None) or e))
 

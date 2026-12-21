@@ -159,6 +159,7 @@ mods = [
     ('old_names', [('monsters/hell_hound/tex_ABA838_32x56_rgba16.png', rgba(rgb16, paint)), ('tints.json', b'{"ad74e8": [16, 160, 64]}')]),
     ('old_colours_form', [], None, '{"format": 2, "colours": {}}'),
     ('colours_unreadable', [], None, '{"format": 1, "colours": '),
+    ('colours_nan', [], None, '{"format": 1, "colours": {"asset-10983:0": {"was": [NaN, 0, 0], "to": [0, 0, 0]}}}'),
     ('colour_made_from_another', [], {'format': 1, 'colours': {'asset-10983:0': {'was': [1, 2, 3], 'to': [16, 160, 64]}}}),
     ('colour_of_no_list', [], {'format': 1, 'colours': {'asset-99999:0': {'was': [1, 2, 3], 'to': [16, 160, 64]}}}),
 ]
@@ -229,7 +230,7 @@ flag = lambda line: (line.replace('(refuse colours not in the palette is ticked)
 want_refused = {'palette_changed': 'a palette cannot be changed', 'wrong_size': 'must stay', 'damaged_png': 'not a PNG that can be read', '16_bit': '16-bit samples',
                 'no_game_path': 'no texture or palette of the game has this path', 'a_bare_name': 'no texture or palette of the game has this path',
                 'twice': 'the same file as', 'old_names': 'Texture Tool 1 and 2', 'old_colours_form': 'is not one this version reads',
-                'colours_unreadable': 'can\u2019t be read', 'colour_made_from_another': 'the change was made from', 'colour_of_no_list': 'isn\u2019t a display list',
+                'colours_unreadable': 'can\u2019t be read', 'colours_nan': 'can\u2019t be read', 'colour_made_from_another': 'the change was made from', 'colour_of_no_list': 'isn\u2019t a display list',
                 'strict_off_palette': 'not in its palette', 'colours_format_true': 'is not one this version reads'}
 want_refused.update({'malformed_' + k: 'not a PNG that can be read' for k in malformed})
 for x in cases:
