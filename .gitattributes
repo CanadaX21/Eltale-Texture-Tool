@@ -1,0 +1,4 @@
+# Fixed line ends, so that a checkout on any system has the same bytes: tests/test_catalogue.py compares app/catalogue.js byte for byte,
+# and tools/make_release.py makes the ZIP from the files as they are. The .bat files stay as Windows reads them.
+* text=auto eol=lf
+*.bat text eol=crlf
