@@ -18,3 +18,5 @@ export/
 build/
 for_the_decompilation/
 from_the_browser/
+# a local note for an assistant working here, not part of the repository
+CLAUDE.local.md
