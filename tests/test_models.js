@@ -218,7 +218,7 @@ check(glbs.size === models.length && models.length === 217, `all ${models.length
     const IX = new globalThis.EltaleIndex.Index(globalThis.ELTALE_CATALOGUE);
     let entries = 0, notPlayed = 0, unmatched = 0;
     for (const n of C.listNpcModels(rom)) {
-        const all = C.listAnims(C.npcMemory(rom, n), n.md, n.base, n.size), listed = IX.listed(n.users[0].thing, all);
+        const all = C.listAnims(C.npcMemory(rom, n), n.md, n.base, n.size), listed = IX.listedAnimations(n.users[0].thing, all);
         entries += all.length;
         if (!listed) { unmatched++; continue; }
         notPlayed += all.filter((e, i) => !listed.has(i)).length;

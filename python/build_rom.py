@@ -1,18 +1,24 @@
-"""Build a new copy of the ROM from a folder of edited files. Your ROM file is never changed.
+"""Build a new ROM from a folder of edited files. Your ROM file is never modified.
 
     python build_rom.py FOLDER --rom ROM [--out NEW_ROM] [--strict] [--all-copies] [--catalogue CATALOGUE]
 
-FOLDER holds files of an export, edited, at their paths from assets/ down, and the colours.json the page writes, if any (every colours.json in
-FOLDER counts, as when the page is given the folder). Every run starts from ROM, so
-FOLDER is the whole change and running it again gives the same ROM. It writes NEW_ROM and a report beside it (NEW_ROM.report.txt). The rules:
-- A file is found by its path: it must end with a texture's or palette's path in the decompilation, as the export wrote it. A name alone is not enough.
-- Its width and height stay as exported. A file is read as the decompilation's tools/image_converter.py reads it, so it gives the same bytes there.
-- A colour-indexed texture keeps its palette. A palette image with the palette it was exported with gives its indices, exactly. Any other image is read
-  by its colours: a colour not in the palette moves to the nearest, and the report counts them; --strict stops instead.
-- A palette file is accepted only unchanged: palettes are changed in the decompilation.
-- The same picture stored elsewhere is left as it is and listed; --all-copies writes it too. Two files writing different values to one byte stop it.
-- Any file it cannot use stops the whole build, and nothing is written. Files from earlier versions (named by a ROM offset, tints.json) are refused.
-- The checksum in the ROM header is recomputed.
+FOLDER contains edited files from an export, at their paths from assets/ downwards, and any colours.json that the browser application
+wrote (every colours.json in FOLDER is applied, as in the browser application). Every run starts again from ROM, so FOLDER contains the
+whole modification and running the script again produces the same ROM. It writes NEW_ROM and a report beside it (NEW_ROM.report.txt).
+The rules:
+- A file is identified by its path, which must end with the path of a texture or palette in the decompilation, as exported. The
+  filename alone is not enough.
+- The width and height must remain as exported. A file is converted as the decompilation's tools/image_converter.py converts it, so it
+  produces the same bytes there.
+- A colour-indexed texture keeps its palette. An indexed-colour PNG with the palette it was exported with supplies its indices exactly.
+  Any other image is matched by colour: a colour outside the palette is mapped to the nearest one, and the report counts those pixels;
+  --strict rejects the file instead.
+- A palette file is accepted only if unchanged: palettes are edited in the decompilation.
+- Identical copies of an image stored elsewhere are left unchanged and listed; --all-copies writes to them too. Two files that write
+  different values to the same byte stop the build.
+- Any file that cannot be used stops the whole build, and nothing is written. A PNG whose path matches no texture or palette is
+  rejected by name; other files are ignored.
+- The checksum in the ROM header is recalculated.
 See README.md.
 """
 import argparse, hashlib, os, sys

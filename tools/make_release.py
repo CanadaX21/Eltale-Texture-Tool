@@ -15,7 +15,7 @@ the same commit, beside the ZIP's size and SHA-256. Standard library only.
 """
 import argparse, datetime, hashlib, os, re, subprocess, sys, zipfile
 
-VERSION = '3.0.0'
+VERSION = '3.0.1'
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOP = 'Eltale Asset Explorer'
 APP = ['catalogue.js', 'index.js', 'colours.js', 'images.js', 'decomp_edits.js', 'workspace.js', 'model_core.js', 'model_export.js', 'renderer.js', 'app.js']

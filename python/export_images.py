@@ -1,8 +1,9 @@
-"""Export every texture and palette of Eltale Monsters as the decompilation's files: each at its path under assets/, with a manifest.
+"""Export every texture and palette of Eltale Monsters in the decompilation's format, each at its path under assets/, with a manifest.
 
     python export_images.py ROM [--out FOLDER] [--overwrite] [--catalogue CATALOGUE]
 
-ROM is the original Japanese ROM (.z64, .v64 or .n64), or a ROM you built from the decompilation, with the catalogue its build wrote. See README.md.
+ROM is the original Japanese ROM (.z64, .v64 or .n64), or a ROM built from the decompilation together with the catalogue that its build
+wrote. See README.md.
 """
 import argparse, csv, hashlib, os, sys
 

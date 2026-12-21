@@ -285,7 +285,7 @@
             // to face Brian (1), and the talk animation that an NPC record names. The decompilation types exactly those entries of each animation table and
             // keeps the rest as raw data (its docs/NPCS.md, "The animations the code plays"), so an entry that the index doesn't list is marked "not played".
             // This rests on that reading of the code, not on observing every scene.
-            const all = C.listAnims(mem, m.md, m.base, m.size), roles = TT.index.roles(m.thing, all), listed = TT.index.listed(m.thing, all);
+            const all = C.listAnims(mem, m.md, m.base, m.size), roles = TT.index.roles(m.thing, all), listed = TT.index.listedAnimations(m.thing, all);
             animList = all.map((e, i) => ({
                 id: i, entryAddr: e.addr, count: e.count, frames: e.frames, rate: 1, rateNote: '',
                 note: roles.get(i) || (i && m.talkAnims.has(i) ? 'talking' : '') || (listed && !listed.has(i) ? 'not played' : ''),

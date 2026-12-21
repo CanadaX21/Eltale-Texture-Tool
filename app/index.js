@@ -113,7 +113,7 @@
          * The numbers of the animations that the index lists for that model, or null without one. For a person these are the entries that the game's
          * code plays; the decompilation keeps the rest of the table as raw data.
          */
-        listed(e, anims) {
+        listedAnimations(e, anims) {
             const m = this.model(e, anims);
             return m ? new Set(m.animations.map(a => a.number)) : null;
         }

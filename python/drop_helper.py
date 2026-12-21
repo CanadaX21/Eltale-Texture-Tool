@@ -1,4 +1,5 @@
-"""Drag and drop on Windows: the two .bat files beside this start it. export = a ROM was dropped; build = a folder of edited files was dropped."""
+"""Drag and drop on Windows, started by the two .bat files beside this script: "export" when a ROM was dropped, "build" when a folder of
+edited files was dropped."""
 import hashlib, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))

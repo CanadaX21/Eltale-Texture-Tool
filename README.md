@@ -1,33 +1,29 @@
 # Eltale Asset Explorer
 
-Version 3.0.0
+Version 3.0.1
 
-Explore the assets of Eltale Monsters and change how the game looks. Eltale Asset Explorer is one page that you open in your
-browser. With it you can walk through every model and room of the game's Japanese ROM, see what each texture belongs to,
-export the game's textures and palettes, replace textures, change the colours the game draws them in, and see each change on
-the model straight away. When you're done, it builds a new ROM that you can play. There's nothing to install.
+Eltale Asset Explorer is a browser application for exploring and modifying the assets of Eltale Monsters, the Japanese
+Nintendo 64 version of Quest 64. It displays every model and room in the game with its animations, shows which characters
+and objects use each texture, exports textures and palettes, and lets you replace textures and change the colours the game
+draws them in. Each change appears on the model immediately, and when you are finished, Asset Explorer builds a new ROM that
+you can play. It runs from a single HTML file and requires no installation.
 
-It works on the **original Japanese ROM** of Eltale Monsters, and on ROMs you build yourself from the
-[Eltale decompilation](https://github.com/CanadaX21/Eltale), the game's reconstructed source code. Its files are the
-decompilation's own: every texture and palette has the decompilation's name and folder, and the same content. An edit you
-make here can therefore go straight into the decompilation, and the decompilation builds the same ROM from it. You don't need
-the decompilation to use this page, only your ROM.
+Asset Explorer works with the **original Japanese ROM** and with ROMs built from the
+[Eltale decompilation](https://github.com/CanadaX21/Eltale), the reconstructed source code of the game. Exported textures
+and palettes use the same filenames, directory structure and formats as the decompilation, so an edited file can be
+transferred to the decompilation unchanged, and the decompilation builds the same ROM from it. You do not need the
+decompilation to use Asset Explorer: your ROM is enough.
 
-No game data comes with this application. You need your own legally obtained copy of the game.
+No game data is distributed with the application. You need your own legally obtained copy of the game.
 
-**Download it from the [Releases](../../releases) page**, unpack it anywhere, and open `Eltale Asset Explorer.html`.
+**Download Asset Explorer from the [Releases](../../releases) page**, extract it anywhere, and open
+`Eltale Asset Explorer.html`.
 
-**Version 3 starts a new format.** It was called the Eltale Texture Tool up to version 2. Files exported by version 1 or 2,
-their folders, and the colour changes they saved (`tints.json`) aren't read by this version: it names them and refuses them,
-and leaves them as they are. If your browser still holds what version 1 or 2 kept there, the Edits tab offers it as a download
-(**Download them**); it isn't used. To carry an older mod over, export the textures again and make your changes on the new
-files.
+## Requirements
 
-## What you need
-
-- **A browser.** Microsoft Edge on Windows is tested. Chrome uses the same engine but isn't tested. Other browsers can't open
-  a folder on your computer, so your work stays in the browser and files arrive as downloads.
-- **The original Japanese ROM of Eltale Monsters**, this exact dump:
+- **A browser.** Microsoft Edge on Windows is the tested browser. Chrome uses the same engine but is not tested. Other
+  browsers cannot open a folder on your computer, so your work is stored in the browser and files are downloaded.
+- **The original Japanese ROM of Eltale Monsters**, from this dump:
 
   | | |
   |---|---|
@@ -35,93 +31,119 @@ files.
   | MD5 | `9b456acb96291fc8b55232a08ae03346` |
   | SHA-1 | `4161b5c100ec82b0241b20ca8f81366e23564ccb` |
 
-  The `.z64`, `.v64` and `.n64` byte orders all work. Any other dump, and any ROM that has already been patched, is refused,
-  because its data would be read in the wrong places.
+  The `.z64`, `.v64` and `.n64` byte orders are all accepted. Any other dump, and any ROM that has already been patched, is
+  rejected, because Asset Explorer would read its data from the wrong locations.
 
-Your ROM is read inside the page and never leaves your computer. The page keeps a copy of the original ROM in your browser's
-storage, so it can open it again by itself next time. **Forget saved ROM** removes that copy. A ROM you built from the
-decompilation isn't kept: open it with its catalogue each time.
+Your ROM is read in the browser and never leaves your computer. Asset Explorer stores a copy of the original ROM in the
+browser so that it can reopen it automatically next time; **Forget saved ROM** deletes that copy. A ROM built from the
+decompilation is not stored: open it with its catalogue each time.
 
-## Look around
+## Exploring the game
 
-Everything here works without changing anything.
+None of the following changes anything.
 
-- **Models:** Brian, 67 monsters, 8 bosses and 141 NPCs (the game's people), with their animations at the game's own speed.
-  **Show** picks which of them the list holds. Monsters are listed by where you meet them, in story order.
-- **Maps:** all 36 maps and their 258 rooms in story order, with the sky, the fog, the doors and where they lead, and the
-  people and bosses standing where the game places them.
-- **Textures** (on the left): every texture and palette of the game, in the decompilation's folders, including those no
-  model shows, such as the font, the menus and the effects.
+- **Models:** Brian, the 67 monsters, the 8 bosses and the 141 NPCs, with their animations at the game's playback speed. Use
+  the **Show** dropdown to filter the list of models. Monsters are listed by where you first meet them, in story order.
+- **Maps:** all 36 maps and their 258 rooms in story order, with the sky, the fog, the doors and their destinations, and the
+  NPCs and bosses at the positions where the game places them.
+- **Textures** (on the left): every texture and palette in the game, in the decompilation's directory structure, including
+  those that no model uses, such as the font, the menus and the spell effects.
 - **Tabs on the right:**
-  - **Info:** where the model or room is stored in the ROM, and its animation's details.
+  - **Info:** where the model or room is stored in the ROM, and details of the selected animation.
   - **Bones:** the model's skeleton.
-  - **Display lists** (for a model) or **Objects** (for a room): draw one display list (see [Change a colour](#change-a-colour)), or
-    one object, on its own.
-  - **Textures:** the textures of what you're looking at; **Edits:** your changes.
-- **Save what you see:** **Save PNG** saves a picture, **Export GIF** an animation, and **Export glTF** or **Export OBJ** a
-  model or room for Blender and other 3D tools. A glTF file (`.glb`) keeps the skeleton and every animation.
+  - **Display lists** (for a model) or **Objects** (for a room): draw a single display list or object on its own. A display
+    list is the sequence of rendering commands that draws one part of a model; see [Changing a colour](#changing-a-colour).
+  - **Textures:** the textures used by the current model or room. **Edits:** your changes.
+- **Saving what you see:** **Save PNG** saves an image of the view, **Export GIF** saves an animation, and **Export glTF**
+  or **Export OBJ** exports a model or room for Blender and other 3D tools. A glTF file (`.glb`) includes the skeleton and
+  every animation.
 
-The search box finds characters, monsters, maps and textures by English or Japanese name, place, folder, file name or ROM
-offset. Drag to orbit, right-drag or Shift-drag to pan, and scroll to zoom. To fly, use W, A, S, D or the arrow keys, E or
-Space to go up, Q or C to go down, and hold Shift to go faster. The **?** button at the top shows this at any time.
+Animations that the game's code never plays are marked **not played**. For monsters, these are the entries of the
+animation table that the decompilation's index assigns no role. For NPCs, the decompilation shows that every call that sets
+an NPC's animation is in the main program, and that those calls play only the standing animation, the walking or turning
+animation and the talk animation named in an NPC's record; the remaining 177 of the 466 entries in the NPCs' animation
+tables are never set. Both rest on that reading of the game's code, not on observing every scene.
 
-## Change a texture
+The search box finds characters, monsters, maps and textures by English or Japanese name, location, directory, filename or
+ROM offset. Drag to orbit, right-drag or Shift-drag to pan, and scroll to zoom. To fly, use W, A, S and D or the arrow keys,
+E or Space to rise, Q or C to descend, and hold Shift to move faster. The **?** button at the top summarises this at any time.
 
-A texture is a small picture that the game wraps around a model or a room. To replace one:
+## Replacing a texture
 
-1. **Pick a model or a room** from the **Models** or **Maps** tab on the left.
-2. **Open the Textures tab on the right.** It shows every texture the model can draw in any of its animations. Click one to
-   see its file, its size, its format and what uses it.
-3. **Save this texture** saves the one you want to change, and **Export all** saves all of the model's textures. Paint on your copy in
-   any image editor, and keep its width and height.
-4. **Click the texture, then press Replace** and choose your PNG, or drop the PNG onto the texture. Your file can have any
-   name here. The model changes straight away, and an orange edge marks the textures you've replaced.
-5. **Press Build ROM** at the top. You get a new ROM to play. The ROM you opened is never changed.
+A texture is an image that the game maps onto the triangles of a model or a room. To replace one:
 
-**Undo replace** puts a texture back as it was. The **Edits** tab lists everything you've changed.
+1. **Select a model or room** in the **Models** or **Maps** tab on the left.
+2. **Open the Textures tab on the right.** It shows every texture that the model can draw in any of its animations. Select
+   one to see its file, dimensions and format, and everything that uses it.
+3. **Save this texture** saves the selected texture, and **Export all** saves every texture of the model. Edit your copy in
+   any image editor without changing its width or height.
+4. **Select the texture and press Replace**, then choose your PNG, or drop the PNG onto the texture. The filename does not
+   matter here. The model updates immediately, and an orange border marks each replaced texture.
+5. **Press Build ROM** at the top. Asset Explorer writes a new ROM that you can play; the ROM you opened is never modified.
 
-## Change a colour
+**Undo replace** restores the original texture. The **Edits** tab lists all of your changes.
 
-The game colours many textures as it draws them, by a colour of its own that it multiplies the texture by. That is how
-greyscale textures get their colour: Brian's hair, for example, is a grey texture that the game draws in brown. These textures
-store only brightness, so painting colour into the PNG can't change the colour they appear in.
+## Changing a colour
 
-Instead, open the model and click the texture in the Textures tab on the right. Below it, the tab shows the colours the game
-draws it in, if it colours it. Pick a new colour and the model changes straight away. **Undo**, beside a changed colour, puts it
-back; the Edits tab lists your colours too. Your colours are built into the ROM together with your textures.
+Some textures in Eltale Monsters store only brightness values, and the game applies colour separately when it draws the
+model. Brian's hair, for example, uses a greyscale I4 texture, and a `gsDPSetPrimColor` command in his head's display list
+supplies the brown you see in the game. The graphics processor multiplies each texel by that *primitive colour* (and by the
+model's lighting), so the texture determines the pattern and the command determines the colour.
 
-Each of these colours is set by a command in one of the game's **display lists**. A display list is the list of drawing
-commands the game sends to the console's graphics chip: which texture to load, which colour to use, which triangles to draw.
-Your colour is kept by the display list it's in and its place in that list (in `colours.json`), so the same change also works
-on a ROM you built from the decompilation, and can be moved into it.
+Editing such a texture changes the shape and shading of the hair, but any colour you add to the PNG is discarded when the
+texture is converted back to its greyscale format. To change the colour, select the texture in the Textures tab: when a
+display list colours it, the panel lists those colours. Choose a new one and the model updates immediately. **Undo**, beside
+a changed colour, restores it, and the Edits tab lists changed colours together with your textures. The colour rows also
+appear for a full-colour texture when the combiner that draws it uses the primitive colour and that colour is not white,
+because the colour then tints the texture in the same way.
+
+A colour command stays in effect until the next one, so a single command can colour several textures, and parts of the model
+that have no texture at all. Before you apply a change, Asset Explorer lists every texture, model and room that the command
+affects. Each colour change is recorded by the identity of the display list that contains the command and the position of
+the command in that list (in `colours.json`). The same change therefore also applies to a ROM built from the decompilation,
+and it can be transferred to the decompilation's display list source (`*.gfx.inc.c`).
+
+Colours that the game's code sets while it runs, rather than through a command in a display list, are not listed and cannot
+be changed here.
 
 ## Shared textures and colours
 
-The game reuses a lot of its art. One small grey strip, for example, is part of 106 characters. Before you change a texture or a
-colour, the Textures tab shows what else the change affects. It knows this from the decompilation's **index of the game**,
-which comes with this application in its catalogue: a record of what every file of the game is, what it belongs to and what
-else uses it.
+The game reuses much of its art. A texture is stored once in the ROM, and every display list that loads it draws whatever
+that location contains, so editing a shared texture changes every model that uses it. One small greyscale strip
+(`assets/actors/people/shared/held_objects/tex_01.i4.png`), for example, is drawn by 106 characters. Because it is
+greyscale, each display list that draws it can give it a colour of its own; editing its pixels changes all 106, while
+changing a colour command changes only the display lists that contain that command. Files in a `shared` directory belong to
+several models.
 
-- **Used by** names the models, rooms and other parts of the game that use the texture: the first few by name, then how many
-  more.
-- If your change would show on more than the one character or picture you're working on, the page lists everything it
-  affects, with the full list of names, and asks you to confirm before it changes anything. The same applies to colours, to a
-  folder or zip of edits, and to **Also change identical copies**.
+Asset Explorer knows which models use a texture from the decompilation's **index of the game**, included with the
+application in its catalogue. The index records what every file in the game is, what it belongs to and what else uses it;
+in a clone of the decompilation, `tools/asset_index.py uses FILE` gives the same answer for any file.
 
-Some things the page may tell you can seem odd. Each is how the original game is built:
+- **Used by** names the models, rooms and other parts of the game that use the texture: the first few by name, then the
+  number of others.
+- If your change would affect more than the model you are working on, Asset Explorer lists every affected model and asks you
+  to confirm before it changes anything. The same check applies to colours, to folders and zips of edited files, and to
+  **Also change identical copies**.
 
-- **A model can draw a texture differently from how its file stores it:** in another format, as a part of it, or with another
-  palette. The panel then says **Drawn here as**, and your edit to the file shows there as the game reads those bytes. Edgar,
-  for example, draws the grey strip above as a colour picture: that reads 32 bytes where the strip stores 8, so the rest comes
-  from the texture stored after it.
-- **The game sometimes reads past the end of a texture** into the one stored after it. Whatever draws the first texture then
-  shows a piece of the second, and an edit to the second shows there too. The page tells you where.
-- **For a few shared textures, the page can't tell who shows them.** The game's code picks them while it runs, and the
-  decompilation's index can only follow what the data says. The page tells you when that is the case.
+The game sometimes stores the same image more than once, at different locations. These identical copies are separate
+textures: changing one leaves the others unchanged unless you tick **Also change identical copies**, and the build report
+lists them.
 
-## The files
+Some of what Asset Explorer reports can seem unexpected, but each case follows from how the original game is built:
 
-Every texture and palette is exported as the file the decompilation keeps for it, at the same place under `assets/`:
+- **A model can draw a texture differently from how its file stores it:** in another format, as a part of it, or with
+  another palette. The panel then shows **Drawn here as**, and an edit to the file appears there as the game reads those
+  bytes. Edgar, for example, draws the greyscale strip above as a colour image: that load reads 32 bytes where the strip
+  stores 8, so the remainder comes from the texture stored after it.
+- **The game sometimes reads past the end of a texture** into the one stored after it. Anything that draws the first texture
+  then shows part of the second, and an edit to the second appears there too. Asset Explorer tells you where.
+- **For a few shared textures, Asset Explorer cannot tell which models draw them.** The game's code selects them while it
+  runs, and the decompilation's index can only follow the references in the data. Asset Explorer tells you when this applies.
+
+## Exported files
+
+Every texture and palette that the decompilation stores as an image is exported as that file, at the same path under
+`assets/`:
 
 ```
 assets/actors/monsters/were_hare/tex_073.rgba16.png
@@ -129,138 +151,173 @@ assets/actors/people/shared/held_objects/tex_01.i4.png
 assets/interface/menus/sheet/menu_sheet_palette.tlut.rgba16.png
 ```
 
-The folder says what the file belongs to, and the end of the name its **format**: how the Nintendo 64 stores its pixels. The
-file's content (its size, its kind of PNG, its palette and its pixels) is exactly what the decompilation writes, and an edited
-file is read back by the decompilation's own rules, so a file gives the same bytes in both. **Export all 3,466 files**, in the
-**Textures** tab on the left, exports them all, with a `manifest.csv` that lists every file with its identity in the
-decompilation, its format, its palette and what uses it.
+The directory identifies what the file belongs to, and the end of the filename gives its **format**, the way the
+Nintendo 64 stores its pixels. The content of each file (dimensions, PNG colour type, palette and pixels) is exactly what the
+decompilation writes, and an edited file is converted back by the decompilation's own rules, so a file produces the same
+bytes in both. Copying an unmodified texture into the corresponding directory of the decompilation leaves the resulting ROM
+unchanged. **Export all 3,466 files**, in the **Textures** tab on the left, exports everything, together with a
+`manifest.csv` that lists each file with its [identity](https://github.com/CanadaX21/Eltale/blob/main/docs/CATALOGUE.md#identity)
+in the decompilation (a permanent name of the form `asset-01643`), its format, its palette and what uses it.
 
-- **Size:** a replacement must keep the width and height of the original.
-- **RGBA16** textures, most of the game's, store a colour for every pixel, with 5 bits each for red, green and blue and 1 bit
-  for transparency. Each colour of your PNG keeps its top 5 bits, and a pixel is transparent when its alpha is below 128.
-- **CI4 and CI8** textures are **colour-indexed**. Each pixel stores a number that picks a colour from a **palette**, a table
-  of 16 colours (CI4) or 256 colours (CI8) stored elsewhere in the ROM. They are exported as palette PNGs (also called indexed
-  PNGs) that carry their palette.
-  - If your image editor keeps that palette, each pixel's colour number is read exactly, as the decompilation reads it.
-  - If your editor saves the picture with another palette, or as an ordinary colour image, each pixel is matched to the
-    palette colour it shows, or else moved to the nearest one, and the build report counts those pixels. Bright colours can
-    come out quite different, so check the result. Tick **Refuse colours not in the palette**, in the Edits tab, to have such
-    a file refused instead. When the edit goes into the decompilation, it goes as a palette PNG, the only form the
-    decompilation takes.
-- **I4, I8 and IA4** textures are greyscale: they store brightness (I), or brightness and one bit of transparency (IA). A
-  coloured pixel becomes its brightness (its Rec. 709 luma). To change the colour they appear in, see
-  [Change a colour](#change-a-colour).
-- **Palettes** (`.tlut.rgba16.png`: "tlut" is the N64's name for a palette, a texture look-up table) are exported so that you
-  can see them, but this application doesn't change them: change palettes in the decompilation. An unchanged palette file in a
-  folder of edits is fine; a changed one is refused.
-- **Transparency is what the game stores.** Some textures store transparency that the game ignores, because it draws them
-  fully opaque, and their files show it all the same. If a texture looks empty in your image editor, it is because of this:
-  keep its transparency as it is, and paint its colours. The colours under transparent pixels count too, because the game
-  stores them and may show them: some image editors throw them away when they save, which turns such a texture black in the
+Asset Explorer writes your changes into a copy of your ROM in place, at the locations the original data occupies. That is
+why a replacement must keep the dimensions and format of the original, and why palettes cannot be edited here; the
+decompilation, which builds the ROM from source, has neither restriction
+(see [Building directly or through the decompilation](#building-directly-or-through-the-decompilation)).
+
+- **Dimensions:** a replacement must keep the width and height of the original.
+- **RGBA16** textures, the majority, store a colour for every pixel, with 5 bits each for red, green and blue and 1 bit for
+  transparency. Each colour channel of your PNG keeps its top 5 bits, and a pixel becomes transparent when its alpha is below
+  128.
+- **CI4 and CI8** textures are **colour-indexed**: each pixel stores an index into a **palette**, a table of 16 colours (CI4)
+  or 256 colours (CI8) stored elsewhere in the ROM. They are exported as indexed-colour PNGs that carry their palette.
+  - If your image editor preserves that palette, each pixel's index is read exactly, as the decompilation reads it.
+  - If your editor saves the image with a different palette, or as an ordinary colour image, each pixel is matched to the
+    palette colour it shows, or otherwise to the nearest one, and the build report counts those pixels. Bright colours can
+    change noticeably, so check the result. Tick **Reject colours outside the palette**, in the Edits tab, to have such a file
+    rejected instead. When an edit is transferred to the decompilation, it is written as an indexed-colour PNG, the only form
+    the decompilation accepts.
+  - The game can draw the same indices with more than one palette. Many of the maps' CI8 textures, for example, are
+    exported with the daytime palette (`assets/world/palettes/day_palettes/pal_0`), but the game fades the map palette to a
+    second set of colours in the evening and a third at night
+    ([VIEW.md](https://github.com/CanadaX21/Eltale/blob/main/docs/VIEW.md)). An edited map texture therefore changes colour
+    with the time of day, just as the original does.
+- **I4, I8 and IA4** textures are greyscale: they store intensity (I), or intensity and one bit of transparency (IA). A
+  coloured pixel becomes its intensity, the Rec. 709 luma of its colour. To change the colour these textures appear in, see
+  [Changing a colour](#changing-a-colour).
+- **Palettes** (`.tlut.rgba16.png`; "TLUT", texture look-up table, is the N64 term for a palette) are exported so that you
+  can inspect them, but Asset Explorer does not edit them: change palettes in the decompilation. An unchanged palette file in
+  a folder of edits is accepted; a changed one is rejected. A few palettes (the maps' and the spell effects') are stored in
+  record files rather than as images, and have no file of their own.
+- **Transparency is exported as the game stores it.** Some textures store transparency that the game ignores, because it
+  draws them fully opaque, and their files include it all the same. If a texture looks empty in your image editor, this is
+  why: keep its transparency as it is, and edit its colours. The colours of transparent pixels matter too, because the game
+  stores them and may display them. Some image editors discard them when saving, which turns such a texture black in the
   game. In GIMP, tick **Save color values from transparent pixels** when you export the PNG.
-- **Identical copies:** the game sometimes stores the same picture in more than one place. Only the copy you replaced changes,
-  and the build report lists the others. Tick **Also change identical copies** to change them all.
+- **Textures that are swapped during animation:** some models draw several textures in turn from the same part. Brian's
+  face, for example, uses three textures: eyes open, closed and half closed, which the game alternates to make him blink, and
+  the closed version throughout his dodge, hit and defeat animations
+  ([PLAYER.md](https://github.com/CanadaX21/Eltale/blob/main/docs/PLAYER.md)). To change his face, edit all three, or the
+  original face reappears whenever he blinks.
 
-## Your working folder
+## The working folder
 
-In the **Edits** tab, press **Choose folder** to keep your work as files on your computer. This is recommended. The first time
-you use **Export all**, the page asks for a folder anyway. The folder holds:
+In the **Edits** tab, press **Choose folder** to store your work as files on your computer. This is recommended; the first
+time you use **Export all**, Asset Explorer asks for a folder anyway. The folder contains:
 
-| Folder | What's in it |
+| Directory | Contents |
 |---|---|
-| `edits/` | Your changes: each file you changed, at its path from `assets/` down, and `colours.json`, the colours you've changed. You can go on editing the files here: when you come back to the page, it picks up the changes |
-| `export/` | What **Export** saved, at the same paths. It isn't read: only `edits/` is. Export never writes over a file there whose picture differs from the game's; it says how many it left |
+| `edits/` | Your changes: each changed file at its path from `assets/` downwards, and `colours.json` with your changed colours. You can continue editing the files here; Asset Explorer reads them again when you return to its window |
+| `export/` | The files that **Export** saved, at the same paths. Asset Explorer does not read them: only `edits/` is read. Export never overwrites a file here whose image differs from the original, and reports how many it skipped |
 | `build/` | Your new ROMs, each with a report of what changed |
-| `for_the_decompilation/` | The zips that **Save for the decompilation** made, if you use it |
-| `from_the_browser/` | Only if you had edits in the browser when you chose a folder that already had other versions of the same files: the browser's versions, in a folder named by the date and time |
+| `for_the_decompilation/` | The zips that **Save for the decompilation** created, if you use it |
+| `from_the_browser/` | Created only if you had edits stored in the browser when you chose a folder that already contained other versions of the same files: the browser's versions, in a subdirectory named by date and time |
 
-After a restart, your browser may ask you to allow access to the folder again. If you cancel the folder dialog, **Export all**
-gives you a zip instead. Without a folder, your work stays in this browser, and exports and new ROMs arrive as downloads.
-Clearing your browser's data for this page removes that work, so choose a folder to keep it safe.
+Files of your own already in the folder are left untouched. After a restart, the browser may ask you to grant access to the
+folder again. If you cancel the folder dialog, **Export all** produces a zip instead. Without a folder, your work is stored in
+the browser, and exports and new ROMs are downloaded; clearing the browser's data for this page deletes that work, so choose a
+folder to keep it safe.
 
-Every build starts again from your ROM, so to undo a change you only need to take it out of `edits/`. **Back up `edits/`:** it
-is the one part of your work that can't be made again from the ROM. A folder that the Texture Tool (version 1 or 2) worked in
-isn't used: choose an empty folder.
+Every build starts again from your ROM, so to undo a change you only need to remove it from `edits/`. **Back up `edits/`:**
+it is the only part of your work that cannot be recreated from the ROM.
 
-**Add a folder** and **Add a zip**, in the Edits tab, take a whole folder or zip of edited files, such as an export you painted
-on, or someone's `edits` folder. Each file must keep its folders from `assets/` down, as the export wrote them: they say which
-texture a file is, because many files share a name, such as `tex_00.rgba16.png`. Unchanged files are left out, and files from
-an earlier version are named and refused.
+**Add a folder** and **Add a zip**, in the Edits tab, add a folder or zip of edited files at once, such as an edited export
+or another person's `edits` folder. Each file must keep its path from `assets/` downwards, as exported: the path identifies
+the texture, because many files share a name, such as `tex_00.rgba16.png`. Unchanged files are skipped, and a file whose
+path matches no texture or palette is rejected by name.
 
-## Checking your edit in the game
+## Testing your edit in the game
 
-Reset the game or load a save made in the game. An emulator's save state can bring back the old textures, because it restores
-what was already in memory. If your emulator has the ROM open, you may need to close it before you build over that file.
+Reset the game or load a save made in the game. An emulator's save state can bring back the old textures, because it
+restores the memory contents from when it was saved. If your emulator has the ROM open, you may need to close it before you
+build over that file.
 
 ## Sharing your edits
 
-Please don't share the modified ROM. Share your `edits` folder instead: anyone with the same original ROM can build exactly the
-same result from it, with this page (**Add a folder**) or with the command-line version. Its PNGs are the game's art with your
-changes: share them only with people who own the game.
+Please do not share the modified ROM. Share your `edits` folder instead: anyone with the same original ROM can build exactly
+the same result from it, with Asset Explorer (**Add a folder**) or with the command-line version. Its PNG files contain the
+game's artwork with your changes, so share them only with people who own the game.
 
-## If you work with the decompilation
+## Building directly or through the decompilation
 
-The [Eltale decompilation](https://github.com/CanadaX21/Eltale) rebuilds the game from source code, and it can build modified
-versions of the game. This application works with it in both directions.
+There are two ways to turn your edits into a modified game:
 
-### Open a ROM you built
+- **Build ROM** writes your changes into a copy of your ROM in place: the new texels over the old ones, and the three bytes of
+  each changed colour. Nothing else moves. This is why a texture must keep its dimensions and format, and why palettes,
+  models, display lists and the game's records cannot be changed here. You need nothing but your ROM.
+- **The [Eltale decompilation](https://github.com/CanadaX21/Eltale)** builds the ROM from source code. There you can also
+  resize a texture together with the display lists that load it, edit palettes, display lists, records and code, and add
+  new content, and the linker relocates everything that follows
+  ([ASSETS.md](https://github.com/CanadaX21/Eltale/blob/main/docs/ASSETS.md) explains how). Transfer your edits to the
+  decompilation when you want to go beyond textures and colours, or to maintain your modification as source alongside other
+  changes.
 
-A build of the decompilation can move textures to other places in the ROM, so the page needs to know where your build put them.
-The decompilation describes this in a **catalogue**, a file that lists every texture and palette of your build and where it
-lies ([its docs/CATALOGUE.md](https://github.com/CanadaX21/Eltale/blob/main/docs/CATALOGUE.md) describes it). Build your ROM
-as usual (`ninja`, then `python3 tools/n64crc.py build/eltail.jp.z64`; see [below](#move-your-edits-into-the-decompilation)),
-then write the catalogue in your clone of the decompilation (its build files are named `eltail`):
+Asset Explorer supports the decompilation in both directions: it opens ROMs built from the decompilation, and it transfers
+edits into a clone of it.
+
+### Opening a ROM built from the decompilation
+
+A decompilation build can place textures at different ROM addresses, so Asset Explorer needs to know where your build put
+them. The decompilation records this in a **catalogue**, a file that lists every texture and palette in your build and its
+location ([CATALOGUE.md](https://github.com/CanadaX21/Eltale/blob/main/docs/CATALOGUE.md) describes it). Build your ROM as
+usual (`ninja`, then `python3 tools/n64crc.py build/eltail.jp.z64`;
+see [below](#transferring-edits-to-the-decompilation)), then write the catalogue in your clone of the decompilation (its
+build files are named `eltail`):
 
 ```
 ninja -f catalogue.ninja build/eltail.jp.catalogue.json
 ```
 
-Then press **Open catalogue** at the top of the page, choose `build/eltail.jp.catalogue.json`, and open the ROM the same build
-wrote. If your clone is in WSL, the file dialog reaches it under `\\wsl.localhost\` and the name of your Linux distribution.
+Then press **Open catalogue** at the top of the window, choose `build/eltail.jp.catalogue.json`, and open the ROM from the
+same build. If your clone is in WSL, the file dialog reaches it under `\\wsl.localhost\` followed by the name of your Linux
+distribution.
 
-- The page checks, file by file, that the catalogue describes that ROM, and says what doesn't match if it doesn't.
-- You then have the build's textures, colours, models and maps, read where your build put them, and at the paths your build
-  gives them. Characters and items you added appear under the names you gave them.
-- If your build reported a problem, the page refuses the catalogue and says which problem. There is one exception: the original
-  game reads past the end of four textures, in six places, into the texture stored after each. When your build changes what
-  lies there, it reports it. That is how the original game works, so the page opens the ROM anyway and tells you where the
-  change shows.
-- The catalogue must come from version 1.0 of the decompilation (released 2026-12-19) or a later one.
-- Opening the original ROM again goes back to the catalogue that comes with this application.
+- Asset Explorer verifies, asset by asset, that the catalogue describes that ROM, and reports any mismatch.
+- You then see the build's textures, colours, models and maps, read from the locations your build gave them and at the paths
+  your build assigned. Characters and items you added appear under the names you gave them.
+- If your build reported a problem, the catalogue is rejected with that problem. There is one exception: the original game
+  reads past the end of four textures, at six points in its display lists, into the texture stored after each. When your build changes
+  the data there, it reports this. Because that is the original game's behaviour, Asset Explorer opens the ROM anyway and
+  tells you where the change appears.
+- The catalogue must come from version 1.0 of the decompilation (released 2026-12-19) or later.
+- Opening the original ROM again returns to the catalogue included with the application.
 
 The command-line version does the same with `--catalogue`.
 
-### Move your edits into the decompilation
+### Transferring edits to the decompilation
 
-**Save for the decompilation**, in the Edits tab, saves your textures and colours as a zip for your clone. Keep the zip as it
-is, and run this in your clone's folder, where you build (on Linux or WSL):
+**Save for the decompilation**, in the Edits tab, saves your textures and colours as a zip for your clone. Keep the zip
+unchanged, and run this command in your clone's directory, where you build (on Linux or in WSL):
 
 ```
 python3 "/path/to/Eltale Asset Explorer/python/apply_to_decomp.py" "my_mod_for_the_decompilation.zip"
 ```
 
-On Windows with WSL, run it in WSL, giving both paths as WSL sees them: a folder on drive C is under `/mnt/c/`, for example
-`"/mnt/c/Users/you/Downloads/Eltale Asset Explorer/python/apply_to_decomp.py"`.
+On Windows with WSL, run the command in WSL and give both paths as WSL sees them: a directory on drive C is under `/mnt/c/`,
+for example `"/mnt/c/Users/you/Downloads/Eltale Asset Explorer/python/apply_to_decomp.py"`.
 
-- **It checks everything before it changes anything.** If a file it would change holds other work of yours, it names the file
-  and changes nothing at all. Add `--check` to see what it would do without changing anything.
-- **It uses the decompilation's own way of keeping edits.** `./configure` extracts the game's files from your ROM again, which
-  would overwrite edited files. The decompilation's `tools/asset_patches.py` therefore stores each edit as a **kept change**
-  (for a text file, a patch against the extracted file; for a picture, the whole edited PNG) and puts it back after every
-  extraction. The script keeps each file it changes in that way. If a file it needs has an edit of yours that isn't kept yet,
-  it stops: keep that edit first with `python3 tools/asset_patches.py save FILE`.
-- **It copies what it replaces.** Where it replaces a file, or one of your kept changes, your version goes to
-  `asset_explorer_before/` first. If something fails on the way, it puts everything back. If it is interrupted, run it again
-  and it finishes.
-- **It gives the same ROM.** The zip's READ ME, and the script when it has changed your files, give the SHA-1 your ROM will
-  have after the build steps below, provided your clone held nothing but what the ROM you had open held.
-- **What can't be moved is listed before you save,** with the reason: colours in the few display lists that the decompilation
-  stores as raw numbers rather than as commands. Make those changes in the decompilation by hand.
-- **It can still stop at a display list it can't change safely:** one with parts that are built only under a condition (`#if`),
-  one with a colour not written as three numbers, or one that now draws other things with the colours to change than the
-  original game does. It names the list and changes nothing; change that colour by hand.
-- **It may ask you to look.** A colour-indexed texture is moved as colour numbers. If your clone has changed that texture's
-  palette, the same numbers show other colours, and the script says so in a line that starts with `LOOK:`.
+- **It validates everything before changing anything.** If a file it would change contains other work of yours, it names
+  the file and makes no changes at all. Add `--check` to see what it would do without changing anything.
+- **It uses the decompilation's mechanism for preserving edits.** `./configure` extracts the game's files from your ROM
+  again, which would overwrite edited files, so the decompilation's `tools/asset_patches.py` stores each edit as a
+  **kept change** (for a text file, a patch against the extracted file; for an image, the whole edited PNG) and reapplies it
+  after every extraction. The script records each file it changes in that way. If a file it needs contains an edit of yours
+  that is not yet kept, it stops: keep that edit first with `python3 tools/asset_patches.py save FILE`.
+- **It backs up what it replaces.** Before it replaces a file or one of your kept changes, it copies your version to
+  `asset_explorer_before/`. If an error occurs, it restores everything; if it is interrupted, run it again and it completes
+  the transfer.
+- **It produces the same ROM.** The README in the zip, and the script once it has changed your files, give the SHA-1 that
+  your ROM will have after the build steps below, provided that every edit was transferred and your clone contained no other
+  changes.
+- **Edits that cannot be transferred are listed before you save,** with the reason. These are colours in display lists that
+  the decompilation keeps as raw data because no known code draws them, so a change there may have no visible effect in the
+  game. Make such a change in the decompilation by hand if you need it.
+- **It can still stop at a display list it cannot change safely:** one with parts that are compiled only under a condition
+  (`#if`), one with a colour not written as three numeric values, or one whose colour commands now apply to different
+  surfaces than in the original game. It names the list and changes nothing; change that colour by hand.
+- **It warns you about palettes.** A colour-indexed texture is transferred as palette indices. If your clone has changed that
+  texture's palette, the same indices produce different colours, and the script reports this in a line starting with
+  `LOOK:`. It does the same for a texture whose palette the decompilation stores in a record file, where it cannot compare the
+  colours.
 
 Then build as usual:
 
@@ -269,73 +326,67 @@ ninja
 python3 tools/n64crc.py build/eltail.jp.z64
 ```
 
-`ninja` ends with `FAILED`, because the ROM no longer matches the original game: that is expected for a modified build.
-`n64crc.py` then updates the checksum in the ROM's header.
+`ninja` ends with `FAILED`, because the ROM no longer matches the original game; that is expected for a modified build.
+`n64crc.py` then updates the checksum in the ROM header.
 
-Because the files are the decompilation's, you can also copy an edited file straight into your clone's `assets/` folder, at the
-same path, and keep it with `python3 tools/asset_patches.py save FILE`. A colour-indexed file must then be a palette PNG with
-the palette it was exported with, which is the only form the decompilation reads.
+Because the files use the decompilation's format, you can also copy an edited file directly into your clone's `assets/`
+directory at the same path, and keep it with `python3 tools/asset_patches.py save FILE`. A colour-indexed file must then be
+an indexed-colour PNG with the palette it was exported with, the only form the decompilation reads.
 
 ## The command-line version
 
-The [python](python) folder has a command-line version, which exports the files and builds ROMs with the same rules and the
-same results as the page, colours included. It needs Python 3 and nothing else. Its [README](python/README.md) explains how
-to use it, including drag and drop on Windows.
+The [python](python) directory contains a command-line version that exports the files and builds ROMs with the same rules
+and the same results as the browser application, colours included. It requires only Python 3. Its
+[README](python/README.md) explains how to use it, including drag and drop on Windows.
 
-## If something goes wrong
+## Troubleshooting
 
 | Message | What to do |
 |---|---|
-| `not the original Japanese ROM` | Your dump differs from the one above: compare its hashes. For a ROM you built from the decompilation, open its catalogue first |
-| `must stay ...` | That PNG changed size. Give it back its original width and height |
-| `no texture or palette of the game has this path` | A file added by folder or zip lost its folders. Keep its path from `assets/` down, or use **Replace**, which takes any name |
-| `named the way Texture Tool 1 and 2 named textures` | The file comes from an earlier version. Export the texture again and make your change on the new file |
-| `until these are fixed` | The Edits tab lists the files and colours that keep a ROM from being built. Correct or take out each one |
-| `has an edit that is not kept` | A file in your clone has an edit that `./configure` would lose. Keep it with `python3 tools/asset_patches.py save FILE`, or undo it with `restore`, then run the script again |
-| `holds another picture than the one the edit was made from` | A file in your clone has other work of yours in it. Build your clone, open that ROM here with its catalogue, and make the edit there |
-| The page asks for a folder again | Press **Reconnect** in the Edits tab. Browsers ask again after a restart |
-| The model looks wrong, or nothing is drawn | The page needs WebGL2. Check that hardware acceleration is turned on in your browser |
+| `not the original Japanese ROM` | Your dump differs from the one above: compare its hashes. For a ROM built from the decompilation, open its catalogue first |
+| `must remain ...` | The PNG's dimensions changed. Restore its original width and height |
+| `the path matches no texture or palette in the game` | A file added by folder or zip lost its directory structure. Keep its path from `assets/` downwards, or use **Replace**, which accepts any filename |
+| `until these problems are fixed` | The Edits tab lists the files and colours that prevent a ROM from being built. Correct or remove each one |
+| `has an edit that is not kept` | A file in your clone contains an edit that `./configure` would lose. Keep it with `python3 tools/asset_patches.py save FILE`, or discard it with `restore`, then run the script again |
+| `contains a different image from the one the edit was made from` | A file in your clone contains other work of yours. Build your clone, open that ROM here with its catalogue, and make the edit there |
+| The browser asks for folder access again | Press **Reconnect** in the Edits tab. Browsers ask again after a restart |
+| The model looks wrong, or nothing is drawn | Asset Explorer requires WebGL2. Check that hardware acceleration is enabled in your browser |
 
-## Known limits
+## Known limitations
 
-- A ROM built by this page has run in the ares emulator with its changes showing. Real hardware is untested.
-- The automated checks can't press the folder dialog or its permission prompt, so that part is tested with a stand-in folder.
-- Flames, spinning props and spell effects aren't drawn in the viewer. You can still change their textures.
-- Rooms are shown at midday. The game changes its lights, sky and fog through the day.
-- Art that the game only creates while it runs isn't exported, and palettes kept inside records (the maps' palettes and the
-  spell effects' palettes) have no file of their own: the decompilation keeps them as text.
-- Files that you change in your working folder with another program can't be confirmed before they take effect. The Edits tab
-  and the build report say what they affect.
+- A ROM built by Asset Explorer has been tested in the ares emulator with its changes visible. Real hardware is untested.
+- The automated checks cannot operate the folder dialog or its permission prompt, so that part is tested with a substitute
+  folder.
+- Flames, spinning props and spell effects are not drawn in the viewer. You can still change their textures.
+- Rooms are shown at midday. The game changes its lighting, sky, fog and map palette through the day.
+- Images that the game creates only at run time are not exported.
+- Files that you change in your working folder with another program cannot be confirmed before they take effect; the Edits
+  tab and the build report say what they affect.
 
 ## For developers
 
-The [repository](https://github.com/CanadaX21/Eltale-Asset-Explorer) holds what a developer needs beside the application: its
-guide, [docs/DEVELOPING.md](https://github.com/CanadaX21/Eltale-Asset-Explorer/blob/main/docs/DEVELOPING.md), which explains how the application is organized, where its definitions
-come from and how to make them again from the decompilation, how to run its checks and how to prepare a release; the checks; and
-the generator of its catalogue. [docs/TECHNICAL.md](docs/TECHNICAL.md) describes how the page reads the game's models, maps and
-textures, and how that was checked against the game.
+The [repository](https://github.com/CanadaX21/Eltale-Asset-Explorer) contains the application together with what a developer
+needs to maintain it: the developer guide,
+[docs/DEVELOPING.md](https://github.com/CanadaX21/Eltale-Asset-Explorer/blob/main/docs/DEVELOPING.md), which describes the
+architecture, where the application's definitions come from and how to regenerate them from the decompilation, how to run the
+checks and how to prepare a release; the checks themselves; and the catalogue generator.
+[docs/TECHNICAL.md](docs/TECHNICAL.md) describes how Asset Explorer reads the game's models, maps and textures, and how that
+was verified against the game.
 
 ## License
 
-The application's code is under the [MIT License](LICENSE): you can use, change and share it, as long as you keep the license
-and copyright notice. That covers this application only. Eltale Monsters and its art, including anything you export from it,
-belong to their rights holders.
+The application's code is released under the [MIT License](LICENSE): you can use, modify and share it, provided you keep the
+license and copyright notice. The license covers this application only. Eltale Monsters and its artwork, including anything
+you export from it, belong to their rights holders.
 
 ## Credits
 
+Eltale Asset Explorer is built on the [Eltale decompilation](https://github.com/CanadaX21/Eltale): its catalogue and index of
+the game, its asset filenames and directory structure, and its rules for converting images. The decompilation's
+[CREDITS.md](https://github.com/CanadaX21/Eltale/blob/main/CREDITS.md) lists the community projects that it builds on.
+
 This is an AI-assisted project: Anthropic's Claude wrote most of the code and documentation, under the direction, review and
 testing of CanadaX21.
-
-The application builds on the work of others:
-
-- **The Eltale decompilation** supplies the catalogue and the index of the game that this reads: every texture and palette,
-  its file, its name and folder, and what uses each, and the rules by which its files are written and read.
-- **Mallos31 (Eltale_Librarian):** the Eltale Monsters and Quest 64 decompilations.
-- **Rain (Rainchus) and schooliedee (vbhayden):** Quest 64 decompilation work that this builds on.
-- **MARO (zmarotrix):** screenshots of MARO's Quest 64 Model Viewer gave the idea for the viewer. None of its code is used.
-
-The people credited did not take part in making this application. Credit acknowledges the work used here and implies no
-endorsement.
 
 This is a fan project, not affiliated with or endorsed by Imagineer, THQ or any other rights holder. No ROMs are distributed:
 you need your own copy of the game.

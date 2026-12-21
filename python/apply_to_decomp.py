@@ -1,20 +1,22 @@
-"""Put edits that Eltale Asset Explorer saved for the decompilation ("Save for the decompilation") into a clone of the decompilation.
+"""Apply the edits that Eltale Asset Explorer saved for the decompilation ("Save for the decompilation") to a clone of the decompilation.
 
     python3 apply_to_decomp.py EDITS.zip [--clone CLONE] [--check]
 
-Run it where the clone builds (Linux or WSL), in the clone's folder or with --clone. The clone must have been through ./configure. See README.md.
+Run it where the clone builds (Linux or WSL), in the clone's directory or with --clone. The clone must have been configured (./configure).
+See README.md.
 
-It changes nothing until it has checked everything:
-- Each file is found by its identity, wherever the clone has it now.
-- What counts is what the clone keeps: a file's untouched copy with your kept change (asset_patches/). A file with an edit that is not kept yet, or a kept
-  change that is not in its file, is named, and nothing is written: keep it or drop it first.
-- That kept state must be the picture that the edit was made from, or already the edited one; a display list must set the very colours that the application
-  saw, in their order, and draw the same with those that change. Anything else is other work of yours.
-- The clone's own converter (tools/image_converter.py) must make exactly the bytes that the application made.
-Then it copies what it is about to replace of yours to asset_explorer_before/, writes the files and keeps them with the clone's own tools/asset_patches.py. If
-anything fails on the way, it puts its own files back, and only those. If it is killed, run it again: it finishes what is missing.
+It changes nothing until it has validated everything:
+- Each file is located by its asset identity, wherever the clone now stores it.
+- The reference is what the clone keeps: a file's unmodified extracted copy plus your kept change (asset_patches/). A file with an edit
+  that is not yet kept, or a kept change that is not applied to its file, is named, and nothing is written: keep or discard it first.
+- That kept state must be the image the edit was made from, or already the edited one. A display list must set exactly the colours that
+  the application saw, in the same order, and use the colours being changed for the same surfaces. Anything else is other work of yours.
+- The clone's own converter (tools/image_converter.py) must produce exactly the bytes that the application produced.
+Only then does it copy the files of yours that it is about to replace to asset_explorer_before/, write the new files, and keep them with
+the clone's own tools/asset_patches.py. If anything fails, it restores its own files, and only those. If it is terminated, run it again:
+it completes what is missing.
 
-Only the Python standard library, and what the clone has.
+Requires only the Python standard library and what the clone provides.
 """
 import argparse, contextlib, datetime, hashlib, importlib, json, os, re, shutil, signal, struct, subprocess, sys, tempfile, zipfile, zlib
 
