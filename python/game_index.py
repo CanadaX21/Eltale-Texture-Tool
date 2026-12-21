@@ -1,8 +1,7 @@
 """What belongs to what: the decompilation's index of the game (its docs/CATALOGUE.md, "The index"), read from the open ROM's catalogue.
 
-The page's tool/index.js in Python, as far as the command-line tool needs it: the source's folders, the names of the things a texture belongs to, and
-what else a change reaches. The same rules and the same words, since both write the same manifest and the same report.
-A catalogue written before the index existed has none: then the index of the catalogue this tool comes with answers, by the same identities.
+The page's app/index.js in Python, as far as the command-line tool needs it: the decompilation's folders, the names of the things a file belongs to,
+and what else a change reaches. The same rules and the same words, since both write the same manifest and the same report.
 """
 import bisect, re
 
@@ -30,20 +29,15 @@ def listed(names, most=4):
 
 
 class Index:
-    def __init__(self, cat, shipped, written=()):
-        own = isinstance(cat.get('files'), list) and isinstance(cat.get('entities'), list)
-        src = cat if own or shipped is None else shipped
-        self.own, self.written = own, written
+    def __init__(self, cat):
         self.assets = sorted(((hx(a['build']['rom']), hx(a['build']['rom']) + hx(a['build']['size']), a) for a in cat['assets']), key=lambda x: x[0])
-        self.files = {f['id']: f for f in src.get('files', [])}
-        self.things = {key_of(e): e for e in src.get('entities', [])}
-        self.before = None if shipped is None or not own else Index(shipped, None, written)     # for a picture this build no longer has
+        self.files = {f['id']: f for f in cat.get('files', [])}
+        self.things = {key_of(e): e for e in cat.get('entities', [])}
 
-    def label(self, e):
+    @staticmethod
+    def label(e):
+        """a thing's name: English, else the game's own Japanese (something a build added), else its constant or record"""
         n = e.get('name') or {}
-        for w in self.written:
-            if w['kind'] == e['kind'] and w['was'] == n.get('en') and n.get('en_source') == 'constant':
-                return w['say']
         return n.get('en') or n.get('ja') or (e.get('game') or {}).get('constant') or e.get('told_by') or 'unnamed'
 
     def owners(self, ident):
@@ -75,7 +69,7 @@ class Index:
         """where the source has the file, under its assets folder: actors/monsters/were_hare"""
         f = self.files.get(ident)
         if f is None:
-            return self.before.folder(ident) if self.before else ''
+            return ''
         p = f['path']
         return (p[len('assets/'):] if p.startswith('assets/') else p).rpartition('/')[0]
 

@@ -41,8 +41,8 @@
     let mapView = null, showDoors = true, showActors = true, exportNote = '', mainMem = null, mainRsp = null;
     let activeTab = 'props', selBone = -1, dlIso = null, dlTable = [], roomIso = null, transparent = false, bgColor = [0.075, 0.09, 0.11], gifBusy = false, animQuery = '';
     let seenTex = new Map(), primUse = new Map(), selTex = null, modelSource = 'brian', lastOf = {};
-    const TT = globalThis.TextureTool, work = new Workspace(), workReady = work.init();
-    const mod = { files: [], raw: {}, colours: new Map(), unread: new Map(), older: new Map(), old: false, locked: '', result: null, importers: {}, edited: new Set(), stamps: '' };
+    const TT = globalThis.EltaleImages, work = new Workspace(), workReady = work.init();
+    const mod = { files: [], raw: null, colours: new Map(), unread: new Map(), locked: '', result: null, importers: {}, edited: new Set(), stamps: '' };
     let origRom = null, texFolder = null, selRow = null, replaceFor = null;
     let loadedCatalogue = null, texturesOnly = false;      // a catalogue a decomp build wrote, for the ROM it wrote; textures only where its records don't hold the ROM
     const keys = new Set();
@@ -63,7 +63,7 @@
         const data = C.normalizeRom(bytes);
         const hash = C.sha1(data);
         if (hash !== C.JP_SHA1 && !loadedCatalogue) {
-            throw new Error('This is not the original Japanese ROM (its SHA-1 is ' + hash + '), so the tool would read it in the wrong places. For a ROM you built from the decompilation, press Open catalogue first and choose the catalogue your build wrote. Patched ROMs and Quest 64 are not supported.');
+            throw new Error('This is not the original Japanese ROM (its SHA-1 is ' + hash + '), so it would be read in the wrong places. For a ROM you built from the decompilation, press Open catalogue first and choose the catalogue your build wrote. Patched ROMs and Quest 64 are not supported.');
         }
         if (hash === C.JP_SHA1 && loadedCatalogue) { loadedCatalogue = null; $('catName').textContent = ''; }     // the original ROM always opens with the catalogue the page comes with
         const used = TT.use(data, loadedCatalogue);       // the catalogue's checks: a ROM it doesn't describe stops here, saying what is wrong
@@ -87,7 +87,7 @@
         } catch (e) { noRecords = e.message; }
         texturesOnly = !!noRecords;
         document.body.classList.toggle('textures-only', texturesOnly);
-        $('exportWhole').textContent = 'Export all ' + TT.records.length.toLocaleString('en') + ' textures';
+        $('exportWhole').textContent = 'Export all ' + TT.records.length.toLocaleString('en') + ' files';
         const modified = hash !== C.JP_SHA1, left = used.unavailable.length;
         if (texturesOnly) {
             $('romName').textContent = name + ' (textures only: ' + noRecords + (left ? '; ' + left + ' textures not available in this build' : '') + ')';
@@ -718,12 +718,14 @@
             if (at >= 0 && !m.tex0) primUse.get(at).bare = true;
             for (const t of [m.tex0, m.tex1]) {
                 if (!t) continue;
-                // one place can be drawn in several formats, each a picture of its own to look at and with a file of its own
+                // one place can be drawn in several formats, each a picture of its own to look at; the file is the stored picture that holds the bytes
                 const rom_ = t.src ? memory.romOffset(t.src, rom) : -1, pal = t.palSrc ? memory.romOffset(t.palSrc, rom) : -1, key = [rom_, t.fmt === 2 ? pal : -1, t.fmt, t.siz].join('|');
                 let e = seenTex.get(key);
                 if (!e) {
-                    const img = ModelExport.tileImage(t), row = rom_ >= 0 ? TT.findRow(rom_, t.fmt === 2 ? pal : null, FORMAT[t.fmt], 4 << t.siz, img.w, img.h) : null;
-                    e = { tex: t, rom: rom_, pal, row, others: row || rom_ < 0 ? [] : TT.filesAt(rom_), tints: new Map() };
+                    const img = ModelExport.tileImage(t), at = rom_ >= 0 ? TT.fileAt(rom_) : null, file = at ? at.t : null;
+                    // drawn as its file stores it: from its start, in its format, over its width and height (a wrap may repeat it), and on its palette
+                    const whole = !!file && at.offset === 0 && file.fmt === FORMAT[t.fmt] && file.siz === 4 << t.siz && file.w === t.data.tileW && file.h === t.data.tileH && (file.fmt !== 'CI' || file.pal === pal);
+                    e = { tex: t, rom: rom_, pal, file, offset: at ? at.offset : 0, whole, tints: new Map() };
                     seenTex.set(key, e);
                     grew = true;
                 }
@@ -757,7 +759,7 @@
         noteTextures(R.batches, mem);
     }
 
-    window.eltaleSeen = () => [...seenTex.values()].map(e => { const img = ModelExport.tileImage(e.tex); return { rom: e.rom, pal: e.tex.fmt === 2 ? e.pal : -1, fmt: FORMAT[e.tex.fmt], siz: 4 << e.tex.siz, w: img.w, h: img.h, file: e.row && e.row.file }; });     // for the tests
+    window.eltaleSeen = () => [...seenTex.values()].map(e => { const img = ModelExport.tileImage(e.tex); return { rom: e.rom, pal: e.tex.fmt === 2 ? e.pal : -1, fmt: FORMAT[e.tex.fmt], siz: 4 << e.tex.siz, w: img.w, h: img.h, file: e.file && e.file.path, whole: e.whole }; });     // for the tests
     const stemOf = () => (source === 'tex' ? (texFolder || 'textures').replaceAll('/', '_') : fileStem());
     const say = t => { exportNote = t; $('texNote').textContent = t; $('status').textContent = t; };
 
@@ -767,9 +769,9 @@
         c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px), w, h), 0, 0);
         return c;
     }
-    /** A row's picture is the one the Texture Tool exports; a texture no row knows shows as the tile the game draws. */
+    /** A texture drawn as its file stores it shows as that file; one drawn another way, or with no file, as the tile the game draws. */
     function entryCanvas(e) {
-        if (e.row) return rgbaCanvas(e.row.w, e.row.h, TT.decode(rom, e.row));
+        if (e.file && e.whole) return rgbaCanvas(e.file.w, e.file.h, TT.decode(rom, e.file));
         const img = ModelExport.tileImage(e.tex);
         return rgbaCanvas(img.w, img.h, img.px);
     }
@@ -783,11 +785,11 @@
         $('texHint').textContent = (mapView ? seenTex.size + ' textures in this room as shown. ' : seenTex.size + ' textures in this model. ') + 'Click one to save or replace it. An orange edge marks a replaced one.';
         for (const [key, e] of seenTex) {
             const c = entryCanvas(e);
-            c.className = (selTex === key ? 'sel' : '') + (e.row && mod.edited.has(e.row) ? ' edited' : '');
-            c.title = (e.row ? e.row.file + ': ' : '') + FORMAT[e.tex.fmt] + (4 << e.tex.siz);
-            c.onclick = () => { selTex = key; selRow = e.row; drawTextures(); };
+            c.className = (selTex === key ? 'sel' : '') + (e.file && mod.edited.has(e.file) ? ' edited' : '');
+            c.title = (e.file ? e.file.path.slice('assets/'.length) + ': ' : '') + FORMAT[e.tex.fmt] + (4 << e.tex.siz);
+            c.onclick = () => { selTex = key; selRow = e.file; drawTextures(); };
             c.ondragover = ev => ev.preventDefault();
-            c.ondrop = ev => dropOnto(ev, e.row);
+            c.ondrop = ev => dropOnto(ev, e.file);
             grid.append(c);
         }
         drawTexDetail();
@@ -797,37 +799,37 @@
         ev.preventDefault();
         ev.stopPropagation();
         const f = ev.dataTransfer.files[0];
-        if (f && row) f.arrayBuffer().then(b => replaceTexture(row, new Uint8Array(b), f.name));
+        if (f && row && row.kind === 'texture') f.arrayBuffer().then(b => replaceTexture(row, new Uint8Array(b), f.name));
     }
 
     function drawTexDetail() {
         const box = $('texPreview');
         box.textContent = '';
-        const e = source === 'tex' ? (selRow ? { row: selRow, rom: selRow.rom, pal: selRow.pal } : null) : seenTex.get(selTex);
+        const e = source === 'tex' ? (selRow ? { file: selRow, whole: true } : null) : seenTex.get(selTex);
         if (!e) return;
         box.append(entryCanvas(e));
         const info = document.createElement('dl');
         const add = (k, v) => { const t = document.createElement('dt'); t.textContent = k; const d = document.createElement('dd'); d.textContent = v; info.append(t, d); };
-        const R = e.row;
+        const R = e.file, img = e.tex ? ModelExport.tileImage(e.tex) : null;
         if (R) {
+            add('File', R.path);
             add('Size', R.w + ' × ' + R.h);
-            if (e.tex) { const img = ModelExport.tileImage(e.tex); if (img.w !== R.w || img.h !== R.h) add('Drawn as', img.w + ' × ' + img.h); }
-            add('Format', R.fmt + R.siz);
+            add('Format', R.conv);
+            if (R.palette) { const P = TT.record(R.palette); add('Palette', P ? P.path : R.palette); }
+            if (R.kind === 'palette') add('Colours', R.colours);
             add('ROM', hex(R.rom));
-            if (R.pal !== null) add('Palette ROM', hex(R.pal));
-            if (R.ram) add('RAM', hex(R.ram));
-            add('File', R.file);
-            const src = R.asset && TT.index.file(R.asset), owners = R.asset ? TT.index.owners(R.asset) : [];
-            if (src) add('In the decompilation', src.path);
+            const owners = TT.index.owners(R.id);
             if (owners.length) add('Used by', owners.length > 1 ? owners.length + ': ' + EltaleIndex.listed(owners.map(EltaleIndex.label), 8) : EltaleIndex.label(owners[0]));
             else if (R.users) add('Read by', R.users);
-            if (R.note) add('Note', R.note);
+            if (img && !e.whole) {
+                add('Drawn here as', FORMAT[e.tex.fmt] + (4 << e.tex.siz) + ', ' + e.tex.data.tileW + ' × ' + e.tex.data.tileH + (e.offset ? ', from ' + hex(R.rom + e.offset) : '') + (R.fmt === 'CI' && R.pal !== e.pal ? ', on another palette' : ''));
+                add('Note', 'The game draws these bytes differently from how the file stores them. A change to the file shows here as the game reads those bytes.');
+            }
         } else {
-            const img = ModelExport.tileImage(e.tex);
             add('Size', img.w + ' × ' + img.h);
             add('Format', FORMAT[e.tex.fmt] + (4 << e.tex.siz));
             add('ROM', e.rom >= 0 ? hex(e.rom) : 'none: the game makes it while it runs');
-            if (e.others && e.others.length) add('Note', 'No exported file shows it as it is drawn here. Its bytes are exported as ' + EltaleIndex.listed(e.others.map(t => t.file)) + ': find it in the Textures tab on the left.');
+            add('Note', e.rom >= 0 ? 'No texture file of the decompilation holds these bytes, so there is nothing to replace.' : 'The game makes this picture as it runs, so no file holds it.');
         }
         box.append(info);
         if (R) {
@@ -838,26 +840,29 @@
         const row = document.createElement('div');
         row.className = 'btnrow';
         const btn = (label, fn, off, title) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; b.disabled = !!off; if (title) b.title = title; row.append(b); return b; };
-        btn('Save this texture', async () => {
-            if (R) save(await TT.picturePng(rom, R), R.file, 'image/png');
+        btn(R && R.kind === 'palette' ? 'Save this palette' : 'Save this texture', async () => {
+            if (R) save(await TT.filePng(rom, R), R.file, 'image/png');
             else { const img = ModelExport.tileImage(e.tex); save(ModelExport.encodePng(img.w, img.h, img.px), 'tex_' + e.tex.data.hash.toString(16) + '.png', 'image/png'); }
         });
-        btn('Replace…', () => { replaceFor = R; $('replaceInput').value = ''; $('replaceInput').click(); }, !R, R ? 'Choose a PNG of the same size. The tool keeps a copy in your working folder, or in this browser if you haven\u2019t chosen one; your own file stays where it is.' : 'This texture has no exported file, so it can\u2019t be replaced');
+        const canReplace = R && R.kind === 'texture';
+        btn('Replace…', () => { replaceFor = R; $('replaceInput').value = ''; $('replaceInput').click(); }, !canReplace,
+            canReplace ? 'Choose a PNG of the same size. A copy is kept in your working folder, or in this browser if you haven\u2019t chosen one; your own file stays where it is.'
+                : R ? 'A palette\u2019s colours are changed in the decompilation, not here' : 'No texture file holds these bytes, so there is nothing to replace');
         if (R && mod.edited.has(R)) btn('Undo replace', () => undoReplace(R));
         box.append(row);
         if (R && (R.fmt === 'I' || R.fmt === 'IA')) {
             const p = document.createElement('p');
             p.className = 'hint';
-            p.textContent = 'A greyscale texture: a replacement keeps only its brightness' + (R.fmt === 'IA' ? ' and transparency' : '') + '. ' + (e.tints && e.tints.size ? 'The game colours it as it draws it, in the colours below. Change them here:' : source === 'tex' ? 'To change the colour it is drawn in, open it on a model that uses it.' : 'The game colours it in a way this tool can\u2019t change.');
+            p.textContent = 'A greyscale texture: a replacement keeps only its brightness' + (R.fmt === 'IA' ? ' and transparency' : '') + '. ' + (e.tints && e.tints.size ? 'The game colours it as it draws it, in the colours below. Change them here:' : source === 'tex' ? 'To change the colour it is drawn in, open it on a model that uses it.' : 'The game colours it in a way that can\u2019t be changed here.');
             box.append(p);
         }
         if (e.tints) for (const [k, places] of e.tints) box.append(tintRow(k, places));
     }
 
     const toHex = rgb => '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
-    const span = t => Array.from({ length: TT.rowBytes(t) * t.h }, (_, i) => t.rom + i);
-    /** What a change anywhere in this picture could reach beyond it, in words. */
-    const wholeReach = t => TT.index.consequences(TT.index.reach(span(t)), t.asset);
+    const span = t => Array.from({ length: t.size }, (_, i) => t.rom + i);
+    /** What a change anywhere in this file could reach beyond it, in words. */
+    const wholeReach = t => TT.index.consequences(TT.index.reach(span(t)), t.id);
 
     /** The whole lists behind "and 103 more", each folded up. */
     function allNames(everyone) {
@@ -951,34 +956,32 @@
         return row;
     }
     async function saveColours() {
-        if (mod.old) await work.keepOldTints(mod.raw);      // the form before 2.5.0: the file as it was stays beside the new one
         if (mod.locked) return;             // a file that can't be read is not written over
-        await work.setTints(EltaleColours.Colours.write(mod.colours, new Map([...mod.unread, ...mod.older])));
+        await work.setColours(EltaleColours.Colours.write(mod.colours, mod.unread));
         await refreshEdits();
     }
 
     /** Colours this browser kept go into the folder once one is chosen: the folder's own count where both name one, and a file that can't be read is left alone. */
     async function takeBrowserColours() {
-        const mine = await work.browserTints().catch(() => null);
+        const mine = await work.browserColours().catch(() => null);
         if (!mine) return;
         const a = TT.colours.read(mine);
-        if (a.colours.size + a.unread.size + a.older.size) {
-            const theirs = await work.getTints(), b = TT.colours.read(theirs);
+        if (a.colours.size + a.unread.size) {
+            const theirs = await work.getColours(), b = TT.colours.read(theirs);
             if (b.locked) return;
-            if (b.old) await work.keepOldTints(theirs);
-            await work.setTints(TT.colours.combine(mine, theirs));
+            await work.setColours(TT.colours.combine(mine, theirs));
         }
-        await work.dropBrowserTints();
+        await work.dropBrowserColours();
     }
 
-    /** The folders a search finds, by name: by folder, file, offset, name or whom they belong to. What lives in a thing's own folder is found by the thing. */
+    /** The folders a search finds, by name: by folder, file, ROM offset, identity or whom they belong to. What lives in a thing's own folder is found by the thing. */
     function foldersFor(q) {
         const folders = new Map(), things = q ? TT.index.things.filter(e => e.folder && EltaleIndex.matches(q, [EltaleIndex.label(e), e.name && e.name.ja, e.game && e.game.constant])).map(e => e.folder.replace(/^assets\//, '')) : [];
         for (const t of TT.records) {
             if (!folders.has(t.folder)) folders.set(t.folder, { name: t.folder, rows: [], hit: !q || things.includes(t.folder) || EltaleIndex.matches(q, [], [t.folder]) });
             const f = folders.get(t.folder);
             f.rows.push(t);
-            if (!f.hit && EltaleIndex.matches(q, [t.file, t.name, t.users, /\d/.test(q) && t.asset], [t.folder])) f.hit = true;
+            if (!f.hit && EltaleIndex.matches(q, [t.file, t.users, /\d/.test(q) && t.id, /\d/.test(q) && TT.hex6(t.rom)], [t.folder])) f.hit = true;
         }
         return [...folders.values()].filter(f => f.hit).sort((a, b) => (a.name < b.name ? -1 : 1));
     }
@@ -1034,18 +1037,19 @@
         $('animCount').textContent = rows.length;
         for (const t of rows) {
             const d = document.createElement('div');
-            d.textContent = t.name ? t.name + ' ' + TT.hex6(t.key) : TT.hex6(t.key) + ' ' + t.fmt + t.siz + ' ' + t.w + '×' + t.h;
-            d.dataset.rom = t.file;
+            d.textContent = t.file + ' · ' + t.w + '×' + t.h;
+            d.dataset.path = t.path;
             d.className = t === selRow ? 'sel' : '';
             d.onclick = () => selectRow(t);
             list.append(d);
             const fig = document.createElement('figure');
-            fig.dataset.file = t.file;
+            fig.dataset.path = t.path;
             fig.className = t === selRow ? 'sel' : '';
             const c = rgbaCanvas(t.w, t.h, TT.decode(rom, t));
             if (mod.edited.has(t)) c.classList.add('edited');
             const cap = document.createElement('figcaption');
-            cap.textContent = TT.hex6(t.key) + ' ' + t.w + '×' + t.h;
+            cap.textContent = t.file.replace(/\.[a-z0-9]+\.png$/, '') + ' ' + t.w + '×' + t.h;
+            c.title = t.path.slice('assets/'.length);
             fig.append(c, cap);
             fig.onclick = () => selectRow(t);
             fig.ondragover = ev => ev.preventDefault();
@@ -1060,12 +1064,12 @@
 
     function selectRow(t) {
         selRow = t;
-        for (const d of $('anims').children) d.classList.toggle('sel', d.dataset.rom === t.file);
-        for (const f of $('texCells').children) f.classList.toggle('sel', f.dataset.file === t.file);
+        for (const d of $('anims').children) d.classList.toggle('sel', d.dataset.path === t.path);
+        for (const f of $('texCells').children) f.classList.toggle('sel', f.dataset.path === t.path);
         if (activeTab !== 'tex') setTab('tex'); else drawTextures();
     }
 
-    // ---- replacing: the file goes in the working folder under the name the importer needs, so yours can be called anything
+    // ---- replacing: the file goes in the working folder at its path in the decompilation, so yours can be called anything
     const importer = () => {
         const strict = $('optStrict').checked, allCopies = $('optCopies').checked, k = +strict + ',' + +allCopies;
         return mod.importers[k] || (mod.importers[k] = new TT.Importer(origRom, { strict, allCopies }));
@@ -1078,24 +1082,22 @@
         catch (e) { say(label + ': ' + e.message + '. Nothing changed.'); return; }
         if (img.w !== row.w || img.h !== row.h) { say(`${label} is ${img.w} × ${img.h}; this texture must stay ${row.w} × ${row.h}. Nothing changed.`); return; }
         // what it really changes, before it does: who else shows this picture, and which others share its bytes
-        const r = await importer().run([{ path: row.file, bytes }]);
+        const r = await importer().run([{ path: row.path, bytes }]);
         if (r.rom) {
-            const { lines, ask: first, everyone } = TT.index.consequences(TT.index.reach([...r.writes].filter(([k, [, v]]) => v !== origRom[k]).map(([k]) => k)), row.asset);
+            const { lines, ask: first, everyone } = TT.index.consequences(TT.index.reach([...r.writes].filter(([k, [, v]]) => v !== origRom[k]).map(([k]) => k)), row.id);
             if (first && !await ask('Replace ' + row.file + '?', lines, 'Replace it', everyone)) { say('Nothing changed.'); return; }
         }
-        await work.put(row.file, bytes);
+        await work.put(row.path, bytes);
         await refreshEdits();
-        say('Replaced ' + row.file);
+        say('Replaced ' + row.path.slice('assets/'.length));
     }
 
+    /** The file of the game that an edit in the working folder is, or null (the Edits tab lists why). */
+    const fileOf = f => { try { return importer().find(f.path); } catch (e) { return null; } };
     async function undoReplace(row) {
-        for (const f of mod.files) {
-            let t = null;
-            try { t = importer().record(f.path.slice(f.path.lastIndexOf('/') + 1)); } catch (e) { /* a file that names nothing is shown in the Edits tab */ }
-            if (t === row) await work.remove(f.path);
-        }
+        for (const f of mod.files) if (fileOf(f) === row) await work.remove(f.path);
         await refreshEdits();
-        say('Back to the original: ' + row.file);
+        say('Back to the original: ' + row.path.slice('assets/'.length));
     }
 
     /** Read the working folder, work out the ROM it makes, and show it. */
@@ -1103,15 +1105,12 @@
         if (!rom) return;
         mod.files = await work.list();
         if (work.dir) await takeBrowserColours();
-        mod.raw = await work.getTints();
+        mod.raw = await work.getColours();
         const read = TT.colours.read(mod.raw);
-        mod.colours = read.colours; mod.unread = read.unread; mod.older = read.older; mod.old = read.old; mod.locked = read.locked || '';
+        mod.colours = read.colours; mod.unread = read.unread; mod.locked = read.locked || '';
         mod.stamps = mod.files.map(f => f.path + '=' + f.stamp).sort().join() + JSON.stringify(mod.raw);
         mod.result = mod.files.length || mod.colours.size || read.refused.length ? await importer().run(mod.files, mod.raw) : null;
-        mod.edited = new Set();
-        for (const f of mod.files) {
-            try { mod.edited.add(importer().record(f.path.slice(f.path.lastIndexOf('/') + 1))); } catch (e) { /* listed as refused */ }
-        }
+        mod.edited = new Set(mod.files.map(fileOf).filter(Boolean));
         const target = $('optPreview').checked && mod.result && mod.result.rom ? mod.result.rom : origRom;
         let differs = false;
         for (let i = 0; i < target.length; i++) if (target[i] !== rom[i]) { differs = true; break; }
@@ -1152,7 +1151,7 @@
         for (const id of ['buildTop', 'buildRom', 'saveSource']) $(id).disabled = !n || stopped;
         $('buildTop').textContent = n ? 'Build ROM (' + n + ')' : 'Build ROM';
         $('saveReport').disabled = !(r && r.lines);
-        $('workInfo').textContent = work.dir ? 'Using “' + work.label + '”. Your replaced textures are in its import folder, where you can go on editing them. Exports go into its export folder, new ROMs into build.'
+        $('workInfo').textContent = work.dir ? 'Using “' + work.label + '”. Your changes are in its edits folder: the changed files at their paths, where you can go on editing them, and colours.json. Exports go into its export folder, new ROMs into build.'
             : work.waiting ? 'The browser needs your permission again to use “' + work.label + '”.'
             : work.canChoose ? 'Your edits are kept in this browser for now. Choose a folder to keep them on your computer as files.'
             : 'Your edits are kept in this browser. This browser can\u2019t open a folder, so exports and new ROMs arrive as downloads.';
@@ -1164,10 +1163,8 @@
         list.textContent = '';
         for (const f of mod.files.slice().sort((a, b) => (a.path < b.path ? -1 : 1))) {
             const d = document.createElement('div'), s = document.createElement('span'), x = document.createElement('button');
-            let t = null;
-            const name = f.path.slice(f.path.lastIndexOf('/') + 1);
-            try { t = importer().record(name); } catch (e) { /* refused below */ }
-            s.textContent = name; s.title = f.path;
+            const t = fileOf(f);
+            s.textContent = t ? t.path.slice('assets/'.length) : f.path; s.title = f.path;
             x.textContent = '×'; x.title = 'Take this edit out';
             x.onclick = async ev => { ev.stopPropagation(); await work.remove(f.path); await refreshEdits(); };
             d.append(s, x);
@@ -1186,19 +1183,35 @@
             const f = TT.index.file(k.split(':')[0]), path = f ? TT.colours.name(f) : k;
             colourLine(`colour ${+k.split(':')[1] + 1} in display list ${path.split('/').slice(-2).join('/').replace('.gfx.inc.c', '')}: ${c.to.join(', ')}`, `${path}, was ${c.was.join(', ')}`, () => mod.colours.delete(k));
         }
-        for (const [k, v] of mod.older) colourLine(`an older colour, not used: ${k}`, `${JSON.stringify(v)}: a newer colour replaces it`, () => mod.older.delete(k));
-        for (const [k, v] of mod.unread) colourLine(`a colour for a place this ROM doesn\u2019t have: ${k}`, JSON.stringify(v), () => mod.unread.delete(k));
-        const far = r && r.done ? r.done.filter(d => TT.index.consequences(TT.index.reach(d.keys), d.t.asset).ask).length : 0;
+        for (const [k, v] of mod.unread) colourLine(`a colour change that can\u2019t be read: ${k}`, JSON.stringify(v), () => mod.unread.delete(k));
+        const far = r && r.done ? r.done.filter(d => TT.index.consequences(TT.index.reach(d.keys), d.t.id).ask).length : 0;
         if (far) { const p = document.createElement('p'); p.className = 'hint reach'; p.id = 'farNote'; p.textContent = `${far} of these ${far === 1 ? 'affects' : 'affect'} more than one model or texture: the report below says what.`; list.append(p); }
         if (!n) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'None yet. Pick a texture in the Textures tab and press Replace, or drop a PNG on it.'; list.append(p); }
-        $('editNote').textContent = stopped ? 'A ROM can\u2019t be built until these are fixed:\n' + r.refused.join('\n') : '';
+        oldKeptNote(list);
+        const notAdded = mod.notAdded || [];       // what the last Add refused, until the next Add
+        $('editNote').textContent = stopped ? 'A ROM can\u2019t be built until these are fixed:\n' + r.refused.join('\n')
+            : notAdded.length ? 'Not added:\n' + notAdded.slice(0, 40).join('\n') + (notAdded.length > 40 ? '\n…and ' + (notAdded.length - 40) + ' more' : '') : '';
         $('report').textContent = r && r.lines ? r.lines.join('\n') : '';
     }
 
     async function chooseFolder() {
         const h = new URLSearchParams(location.search).get('opfs') ? await navigator.storage.getDirectory() : await showDirectoryPicker({ mode: 'readwrite', id: 'eltale-work' });
-        await work.use(h);
+        try { await work.use(h); } catch (e) { if (e.name === 'OldFolder') { await ask('This folder can\u2019t be used', [e.message], null); return; } throw e; }
         await refreshEdits();
+    }
+
+    /** What Texture Tool 1 or 2 kept in this browser: offered as it is, never used or removed. */
+    let oldKept = [];
+    workReady.then(() => work.oldBrowserFiles()).then(f => { oldKept = f; if (rom) updateEdits(); }).catch(e => console.error(e));
+    function oldKeptNote(list) {
+        if (!oldKept.length) return;
+        const p = document.createElement('p'), b = document.createElement('button');
+        p.className = 'hint';
+        p.textContent = `This browser still holds ${oldKept.length} file${oldKept.length > 1 ? 's' : ''} that Texture Tool 1 or 2 kept: textures you replaced there, by that version\u2019s names, and its colours. This version does not use them. `;
+        b.textContent = 'Download them';
+        b.onclick = () => save(ModelExport.makeZip(oldKept.map(f => [f.path, f.bytes])), 'kept_by_texture_tool_2.zip', 'application/zip');
+        p.append(b);
+        list.append(p);
     }
 
     /** Export all: to the working folder if there can be one, else as a zip. */
@@ -1210,23 +1223,23 @@
             try { await chooseFolder(); } catch (e) { console.warn('No working folder:', e.name); }
         }
         const files = [];
-        // Always the original pictures: what you replaced is already in the working folder, and an export's rom.json names the original ROM.
+        // Always the original files, at their paths: what you replaced is already in the working folder's edits.
         if (whole) files.push(...await TT.exportAll(origRom, async (i, n) => { say('Exporting ' + i + ' of ' + n + '…'); await new Promise(r => setTimeout(r, 0)); }));
-        else for (const t of rows) files.push([t.file, await TT.picturePng(origRom, t)]);
+        else for (const t of rows) files.push([t.path, await TT.filePng(origRom, t)]);
         if (work.dir) {
             for (let i = 0; i < files.length; i++) {
-                await work.writeOut('export/' + folderName + '/' + files[i][0], files[i][1]);
+                await work.writeOut('export/' + files[i][0], files[i][1]);
                 if (i % 40 === 0) say('Writing ' + i + ' of ' + files.length + '…');
             }
-            say('Wrote ' + files.length + ' files to ' + work.label + '/export/' + folderName);
+            say('Wrote ' + files.length + ' files to ' + work.label + '/export');
         } else {
-            save(ModelExport.makeZip(files.map(([n, b]) => [folderName + '/' + n, b])), folderName + '.zip', 'application/zip');
+            save(ModelExport.makeZip(files), folderName + '.zip', 'application/zip');
             say('Saved ' + folderName + '.zip (' + files.length + ' files)');
         }
     }
 
     const some = far => (far.length > 12 ? [...far.slice(0, 12), `and ${far.length - 12} more, each listed in the build report once added`] : far);
-    /** Edited files by the names Export gave them: a folder, a zip, or a few PNGs. Only real changes are kept. */
+    /** Edited files at the paths Export gave them: a folder, a zip, or a few PNGs, and the colours.json of someone's edits. Only real changes are kept. */
     async function addFiles(files) {
         if (busy()) return;
         const all = [];
@@ -1235,25 +1248,40 @@
                 try { all.push(...await TT.readZip(f.bytes)); } catch (e) { say(f.path + ': ' + e.message); return; }
             } else all.push(f);
         }
-        const bad = [], good = [], far = [];
+        const bad = [], good = [], far = [], colourFiles = [];
         let kept = 0, same = 0;
+        mod.notAdded = [];
         for (const f of all) {
-            const parts = f.path.replaceAll('\\', '/').split('/'), name = parts[parts.length - 1];
-            if (!name.toLowerCase().endsWith('.png') || name === '_sheet.png' || parts.slice(0, -1).includes('palettes')) continue;
+            const path = f.path.replaceAll('\\', '/'), name = path.slice(path.lastIndexOf('/') + 1);
+            if (name === EltaleColours.FILE) {
+                try { colourFiles.push(JSON.parse(new TextDecoder().decode(f.bytes))); } catch (e) { bad.push(path + ': it can\u2019t be read (' + e.message + ')'); }
+                continue;
+            }
+            const old = TT.oldFile(path);
+            if (old) { bad.push(path + ': ' + old); continue; }
+            if (!name.toLowerCase().endsWith('.png')) continue;
             try {
-                const row = importer().record(name), img = await TT.readPng(f.bytes), { changes, info } = importer().encode(row, img);
-                if (!changes.size && !Object.keys(info).length) { same++; continue; }
-                if (good.some(([r]) => r === row)) { bad.push(name + ': another of these files replaces the same texture, and only one can be used'); continue; }
+                const row = importer().find(path), r = importer().encode(row, await TT.readPng(f.bytes));
+                if (!r.changes.size) { same++; continue; }
+                if (good.some(([t]) => t === row)) { bad.push(path + ': another of these files is the same file of the game, and only one can be used'); continue; }
                 good.push([row, f.bytes]);
-                const c = TT.index.consequences(TT.index.reach(importer().targets(row, changes).keys()), row.asset);
-                if (c.ask) far.push(row.file + ': ' + c.lines.join(' '));
-            } catch (e) { bad.push(name + ': ' + e.message); }
+                const c = TT.index.consequences(TT.index.reach(importer().targets(row, r.changes).keys()), row.id);
+                if (c.ask) far.push(row.path.slice('assets/'.length) + ': ' + c.lines.join(' '));
+            } catch (e) { bad.push(path + ': ' + e.message); }
         }
+        const theirs = colourFiles.map(c => TT.colours.read(c));
+        for (const t of theirs) bad.push(...t.refused.map(x => 'added ' + x));
+        const colourCount = theirs.reduce((n, t) => n + t.colours.size, 0);
+        if (colourCount && mod.locked) { bad.push(`The colours of the added ${EltaleColours.FILE} were not taken: ${mod.locked}`); theirs.length = 0; }
         if (far.length && !await ask(`${far.length} of these ${good.length} files affect more than one model or texture`, some(far), 'Add them all')) { say('Nothing added.'); return; }
-        for (const [row, bytes] of good) { await work.put(row.file, bytes); kept++; }
+        for (const [row, bytes] of good) { await work.put(row.path, bytes); kept++; }
+        let colours = 0;
+        for (const t of theirs) if (t.colours.size && !t.locked) { for (const [k, v] of t.colours) mod.colours.set(k, v); colours += t.colours.size; }
+        if (colours) await work.setColours(EltaleColours.Colours.write(mod.colours, mod.unread));
         await refreshEdits();
-        say('Added ' + kept + (kept === 1 ? ' texture' : ' textures') + (same ? ', left out ' + same + ' unchanged' : '') + (bad.length ? ', refused ' + bad.length : '') + '.');
-        $('editNote').textContent = bad.length ? 'Not added:\n' + bad.slice(0, 40).join('\n') + (bad.length > 40 ? '\n…and ' + (bad.length - 40) + ' more' : '') : $('editNote').textContent;
+        mod.notAdded = bad;
+        updateEdits();
+        say('Added ' + kept + (kept === 1 ? ' file' : ' files') + (colours ? ' and ' + colours + (colours === 1 ? ' colour' : ' colours') : '') + (same ? ', left out ' + same + ' unchanged' : '') + (bad.length ? ', refused ' + bad.length : '') + '.');
         setTab('edits');
     }
 
@@ -1275,19 +1303,19 @@
         setTab('edits');
     }
 
-    /** Save for the decompilation: the edits in the form that the decompilation's source keeps, for python/apply_to_source.py. */
-    async function saveForSource() {
+    /** Save for the decompilation: the edits in the form that the decompilation keeps, for python/apply_to_decomp.py. */
+    async function saveForDecomp() {
         await refreshEdits();
         const r = mod.result;
         if (r && r.none) { setTab('edits'); say('These edits change nothing: the ROM already has them.'); return; }
         if (!r || !r.rom) { setTab('edits'); return; }
-        const s = await SourceEdits.collect(TT, origRom, r, $('version').textContent), n = s.pictures.length, c = s.colours.length;
+        const s = await DecompEdits.collect(TT, origRom, r, $('version').textContent), n = s.pictures.length, c = s.colours.length;
         const what = [n ? `${n} texture${n > 1 ? 's' : ''}` : '', c ? `${c} colour${c > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and '), left = s.left.map(l => `${l.what}: ${l.why}.`);
         setTab('edits');
         if (!n && !c) { await ask('None of these edits can go into the decompilation', left.length ? left : ['These edits change nothing.'], null); return; }
-        if (left.length && !await ask(`${what} can go into the decompilation. These can\u2019t, so make them in its source by hand:`, left, 'Save the rest')) { say('Nothing saved.'); return; }
+        if (left.length && !await ask(`${what} can go into the decompilation. These can\u2019t, so make them in it by hand:`, left, 'Save the rest')) { say('Nothing saved.'); return; }
         const name = romStem() + '_for_the_decompilation.zip', zip = ModelExport.makeZip(s.files);
-        if (work.dir) { await work.writeOut('source/' + name, zip); say(`Saved ${what} as ${work.label}/source/${name}. Its READ ME explains how to put them into your clone of the decompilation.`); }
+        if (work.dir) { await work.writeOut('for_the_decompilation/' + name, zip); say(`Saved ${what} as ${work.label}/for_the_decompilation/${name}. Its READ ME explains how to put them into your clone of the decompilation.`); }
         else { save(zip, name, 'application/zip'); say(`Saved ${what} as ${name}. Its READ ME explains how to put them into your clone of the decompilation.`); }
     }
 
@@ -1459,7 +1487,7 @@
         try {
             const text = await f.text(), body = text.trim().startsWith('{') ? text : text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
             let cat;
-            try { cat = JSON.parse(body); } catch { throw new Error(f.name + ' is not a catalogue this tool can read.'); }
+            try { cat = JSON.parse(body); } catch { throw new Error(f.name + ' is not a catalogue this application can read.'); }
             TT.checkCatalogue(cat);
             loadedCatalogue = cat;
             $('catName').textContent = f.name;
@@ -1530,10 +1558,10 @@
     const fail = e => { console.error(e); say('That did not work: ' + e.message); };
     $('exportAll').onclick = () => {
         const name = stemOf();
-        exportEntries(source === 'tex' ? TT.records.filter(t => t.folder === texFolder) : [...seenTex.values()].map(e => e.row).filter(Boolean), name).catch(fail);
+        exportEntries(source === 'tex' ? TT.records.filter(t => t.folder === texFolder) : [...new Set([...seenTex.values()].map(e => e.file).filter(Boolean))], name).catch(fail);
     };
     $('exportFolder').onclick = () => exportEntries(TT.records.filter(t => t.folder === texFolder), stemOf()).catch(fail);
-    $('exportWhole').onclick = () => exportEntries(null, 'all_textures', true).catch(fail);
+    $('exportWhole').onclick = () => exportEntries(null, 'eltale_export', true).catch(fail);
     $('replaceInput').onchange = async e => { const f = e.target.files[0]; if (f && replaceFor) replaceTexture(replaceFor, new Uint8Array(await f.arrayBuffer()), f.name).catch(fail); };
     const asFiles = async list => Promise.all([...list].map(async f => ({ path: f.webkitRelativePath || f.name, bytes: new Uint8Array(await f.arrayBuffer()) })));
     $('addFiles').onclick = () => { $('addFilesInput').value = ''; $('addFilesInput').click(); };
@@ -1542,24 +1570,24 @@
     $('addFolderInput').onchange = async e => addFiles(await asFiles(e.target.files)).catch(fail);
     $('buildRom').onclick = () => buildRom().catch(fail);
     $('buildTop').onclick = () => buildRom().catch(fail);
-    $('saveSource').onclick = () => saveForSource().catch(fail);
+    $('saveSource').onclick = () => saveForDecomp().catch(fail);
     $('saveReport').onclick = () => { if (mod.result && mod.result.lines) save(new TextEncoder().encode(mod.result.lines.join('\n') + '\n'), ($('romStem').value.trim() || 'my_mod') + '.z64.report.txt', 'text/plain'); };
     for (const id of ['optPreview', 'optStrict']) $(id).onchange = () => refreshEdits().catch(fail);
     $('optCopies').onchange = async () => {
         // with edits in already, the tick itself reaches further: the same question, for those that have copies
         if ($('optCopies').checked && origRom && mod.files.length) {
-            const r = await importer().run(mod.files, {}), far = (r.done || []).filter(d => d.keys.length > d.changes.size).map(d => [d, TT.index.consequences(TT.index.reach(d.keys), d.t.asset)]).filter(([, c]) => c.ask).map(([d, c]) => d.f + ': ' + c.lines.join(' '));
+            const r = await importer().run(mod.files, mod.raw), far = (r.done || []).filter(d => d.keys.length > d.changes.size).map(d => [d, TT.index.consequences(TT.index.reach(d.keys), d.t.id)]).filter(([, c]) => c.ask).map(([d, c]) => d.t.path.slice('assets/'.length) + ': ' + c.lines.join(' '));
             if (far.length && !await ask('Change the identical copies too?', some(far), 'Change them too')) $('optCopies').checked = false;
         }
         await refreshEdits();
     };
-    const aside = () => { if (work.aside && work.aside.length) { say(`The folder already had other versions of ${work.aside.length} of the textures you edited in this browser. The folder\u2019s versions are used; the browser\u2019s are in its from_the_browser folder.`); work.aside = []; } };
+    const aside = () => { if (work.aside && work.aside.length) { say(`The folder already had other versions of ${work.aside.length} of the files you edited in this browser. The folder\u2019s versions are used; the browser\u2019s are in its from_the_browser folder.`); work.aside = []; } };
     $('workChoose').onclick = () => chooseFolder().then(aside).catch(e => { if (e.name !== 'AbortError') fail(e); });
     $('workReconnect').onclick = async () => { await work.reconnect(); await refreshEdits(); aside(); };
     $('workLeave').onclick = async () => { await work.leaveFolder(); await refreshEdits(); };
     addEventListener('focus', async () => {      // edited in an image editor meanwhile?
         if (!rom || !work.dir) return;
-        const stamps = (await work.list()).map(f => f.path + '=' + f.stamp).sort().join() + JSON.stringify(await work.getTints());
+        const stamps = (await work.list()).map(f => f.path + '=' + f.stamp).sort().join() + JSON.stringify(await work.getColours());
         if (stamps !== mod.stamps) refreshEdits().catch(fail);
     });
     // A focused button or list would take the flying keys: Space would press it again, the arrows would change it.
@@ -1729,23 +1757,23 @@
     const openDb = () => ToolStore.open();
     async function rememberRom(data, name) {
         try {
-            const db = await openDb(), tx = db.transaction('files', 'readwrite');
-            tx.objectStore('files').put({ name, bytes: data }, ROM_KEY);
+            const db = await openDb(), tx = db.transaction('settings', 'readwrite');
+            tx.objectStore('settings').put({ name, bytes: data }, ROM_KEY);
             tx.oncomplete = () => { $('forget').hidden = false; db.close(); };
         } catch (e) { /* no storage here: it simply asks for the ROM next time */ }
     }
     async function restoreRom() {
         try {
             const db = await openDb();
-            const got = await new Promise((ok, no) => { const r = db.transaction('files').objectStore('files').get(ROM_KEY); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+            const got = await new Promise((ok, no) => { const r = db.transaction('settings').objectStore('settings').get(ROM_KEY); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
             db.close();
             if (got && !rom) { $('forget').hidden = false; loadRom(got.bytes, got.name, true); }
         } catch (e) { /* as above */ }
     }
     async function forgetRom() {
         try {
-            const db = await openDb(), tx = db.transaction('files', 'readwrite');
-            tx.objectStore('files').delete(ROM_KEY);
+            const db = await openDb(), tx = db.transaction('settings', 'readwrite');
+            tx.objectStore('settings').delete(ROM_KEY);
             tx.oncomplete = () => { $('forget').hidden = true; db.close(); };
         } catch (e) { $('forget').hidden = true; }
     }
@@ -1823,7 +1851,6 @@
                 }
                 if (q.get('anim')) selectAnim(+q.get('anim'));
                 if (!q.get('play')) setPlaying(false);
-                if (q.get('noloop')) { loop = false; $('tLoop').classList.remove('on'); }
                 frame = +(q.get('frame') || 0); total = +(q.get('total') || frame);
                 if (q.get('yaw')) cam.yaw = +q.get('yaw');
                 if (q.get('pitch')) cam.pitch = +q.get('pitch');
@@ -1834,9 +1861,6 @@
                 if (q.get('fog')) showFog = true;
                 if (q.get('fogvals')) testFog = q.get('fogvals').split(',').map(Number);
                 if (q.get('nocull')) renderer.cull = false;
-                if (q.get('lookat')) testLook = q.get('lookat').split(',').map(Number);
-                if (q.get('lights')) testLights = JSON.parse(q.get('lights'));
-                if (q.get('vp')) testVP = new Float32Array(q.get('vp').split(',').map(Number));
                 if (q.get('actor')) { const v = q.get('actor').split(',').map(Number); testActor = C.buildActorMatrix(v[0], v[1], v[2], v[3], v[4], v[5], v[6]); }
                 wantFrame = !testVP;
                 if (q.get('dist')) { wantFrame = false; cam.dist = +q.get('dist'); }
@@ -1845,12 +1869,7 @@
                 if (q.get('noactors')) { showActors = false; $('tActors').classList.remove('on'); }
                 if (q.get('transparent')) { transparent = true; document.body.classList.add('transparent'); $('tTransparent').classList.add('on'); }
                 if (q.get('giftest')) { $('gifSize').value = q.get('giftest'); $('gifTransparent').checked = !!q.get('giftransparent'); setTimeout(exportGif, 300); }
-                if (q.get('bone')) selBone = +q.get('bone');
                 refreshPanels();
-                if (q.get('exporttest')) {      // both exporters through the page's own path, with no download: the sizes show in the status line
-                    const [g] = exportGlb(), [o] = exportObj();
-                    exportNote = 'export test: glb ' + g.length + ' B, zip ' + o.length + ' B';
-                }
             } catch (e) { $('err').textContent = e.message; }
         };
         x.send();

@@ -1,14 +1,15 @@
-"""Drag and drop on Windows: the two .bat files in the handed-out tool start this. export = a ROM was dropped; build = a folder of edited PNGs was dropped."""
-import os, sys
+"""Drag and drop on Windows: the two .bat files beside this start it. export = a ROM was dropped; build = a folder of edited files was dropped."""
+import hashlib, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 for stream in (sys.stdout, sys.stderr):
     if hasattr(stream, 'reconfigure'):
-        stream.reconfigure(errors='replace')                # a file name the console cannot show must not stop the tool
+        stream.reconfigure(errors='replace')                # a file name the console cannot show must not stop it
 
-import export_textures as ET
-import import_textures as IT
+import images as IM
+import export_images as EX
+import build_rom as BR
 
 REMEMBER = os.path.join(HERE, 'last_rom.txt')
 ROM_SIZE = 0x1000000
@@ -27,7 +28,7 @@ def is_original(path):
     try:
         if not os.path.isfile(path) or os.path.getsize(path) != ROM_SIZE:
             return False
-        return ET.identify(ET.load_rom(path)) == 'jp'
+        return hashlib.sha1(IM.load_rom(path)).hexdigest() == IM.JP_SHA1
     except (OSError, SystemExit):
         return False
 
@@ -69,34 +70,32 @@ def find_rom(folder):
 def export(rom):
     if os.path.isdir(rom):
         raise SystemExit('That is a folder. Drop your ROM here. Edited folders go on "%s".' % BUILD_BAT)
-    out = os.path.join(os.path.dirname(rom), 'exported_textures')
+    out = os.path.join(os.path.dirname(rom), EX.DEFAULT_OUT)
     if os.path.exists(os.path.join(out, 'manifest.csv')):
         raise SystemExit('"%s" already holds an export, so it was left alone in case you edited anything inside it. Rename or delete that folder to export again. '
                          'Nothing was written.' % out)
-    sys.argv = ['export_textures.py', rom, '--out', out]
-    ET.main()
+    EX.main([rom, '--out', out])
     remember(rom)
-    print('\nDone. Your textures are in:\n  %s' % out)
-    print('\nCopy the ones you want to change into a folder of your own, and edit them there, keeping the same width and height.')
-    print('Then drag that folder onto "%s".' % BUILD_BAT)
+    print('\nDone. The textures and palettes are in:\n  %s' % out)
+    print('\nCopy the files you want to change into a folder of your own, keeping their folders from assets down, and edit them there with the same')
+    print('width and height. Then drag that folder onto "%s".' % BUILD_BAT)
 
 
 def build(folder):
     if not os.path.isdir(folder):
-        raise SystemExit('That is a file. Drop the folder holding your edited PNGs here. Your ROM goes on "%s".' % EXPORT_BAT)
+        raise SystemExit('That is a file. Drop the folder holding your edited files here. Your ROM goes on "%s".' % EXPORT_BAT)
     folder = os.path.abspath(folder)
     rom = find_rom(folder)
     out = folder.rstrip('\\/') + '.z64'
     print('Using this ROM: %s\n' % rom)
-    sys.argv = ['import_textures.py', folder, '--rom', rom, '--out', out]
-    IT.main()
+    BR.main([folder, '--rom', rom, '--out', out])
     remember(rom)
     print('\nDone. Load this in your emulator:\n  %s' % out)
 
 
 def main():
     what, paths = sys.argv[1], sys.argv[2:]
-    use = {'export': (export, 'your original ROM'), 'build': (build, 'the folder holding your edited PNGs')}[what]
+    use = {'export': (export, 'your original ROM'), 'build': (build, 'the folder holding your edited files')}[what]
     if len(paths) != 1:
         raise SystemExit('Drag %s onto this file, one at a time.' % use[1] if not paths else 'Please drop just one item: %s.' % use[1])
     try:

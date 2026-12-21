@@ -1,57 +1,66 @@
 # Changelog
 
-## 2.5.0: what a change affects, and your edits into the decompilation
+## 3.0.0: Eltale Asset Explorer, on the decompilation's files
 
-The Eltale Monsters decompilation now has an index of the game: what every file is, what it belongs to and what else uses it.
-The tool reads its names and folders, and what uses each texture, from that index instead of keeping lists of its own. That lets it tell you what a
-change affects before you make it, and move your edits into the decompilation's source.
+The Eltale Texture Tool is now **Eltale Asset Explorer**, and version 3 starts a new format: its files are the Eltale
+decompilation's own. **Begin with a fresh export.** Files, folders and colour changes made with version 1 or 2 aren't read: they
+are named and refused, and left as they are.
 
-**New**
-- **Shared textures and colours.** The Textures tab shows what uses a texture or colour. If a change would show on more than
-  the one character or picture you're working on, the page lists everything it affects and asks you to confirm first.
-- **Save for the decompilation** saves your textures and colours as a zip, and `python/apply_to_source.py` puts them into
-  your clone of the decompilation. It checks every file first and never overwrites other work of yours. If everything could
-  be moved, and the clone held nothing but what the ROM you had open held, it then builds the same ROM as the tool.
+**The decompilation's files**
+- Every texture and palette is exported as the file the decompilation keeps for it, at the same path under `assets/`
+  (`assets/actors/monsters/were_hare/tex_00.rgba16.png`), with the same content: the same size, kind of PNG, palette and pixels.
+  An unedited export copied into a clone of the decompilation is no edit there.
+- An edited file is read by the decompilation's own rules (its `tools/image_converter.py`), so it gives the same bytes in both.
+  Colours of a newly painted pixel round as there (each channel keeps its top 5 bits; grey is the Rec. 709 luma), and every
+  pixel counts, transparent ones too.
+- A file is found by its path. The names of version 1 and 2 (`tex_86F770_16x1_i4.png`) are gone, and with them the tool's own
+  list of 3,308 files: the windows, second palettes, views and second formats that it exported as files of their own. The
+  textures tab shows how a model draws a stored file, and says when it draws it another way.
+- The 205 palette images are exported too, in place of the palette swatches. They can't be changed here.
+- Transparency is exported as the game stores it, also for the textures the game draws opaque.
+- The 7 textures of the intro and the Controller Pak menu that earlier versions left out are exported.
+- `manifest.csv` lists each file by path and identity, with its format, size, palette, place in the ROM and what uses it.
+  `rom.json` and the contact sheets are gone.
+- Colour changes are kept in `colours.json`, by the display list they're in and their place in it. The command-line version
+  now builds them too.
+- The working folder holds `edits/` (your changed files and `colours.json`: a folder the command-line version builds as it is),
+  `export/`, `build/` and `for_the_decompilation/`. A working folder of version 1 or 2 isn't used, and what version 2 kept in
+  the browser is offered back as it was.
+
+**What a change affects, and your edits into the decompilation**
+- **Shared textures and colours.** The Textures tab shows what uses a texture or colour, from the decompilation's index of the
+  game. If a change would show on more than the one character or picture you're working on, the page lists everything it
+  affects and asks you to confirm first.
+- **Save for the decompilation** saves your textures and colours as a zip, and `python/apply_to_decomp.py` puts them into your
+  clone of the decompilation. It checks every file first and never overwrites other work of yours. If everything could be
+  moved, and the clone held nothing but what the ROM you had open held, the clone then builds the same ROM as the application.
 - **One search** covers every character, monster, map and texture, in English or Japanese.
 - **Colours on a ROM you built** from the decompilation can be changed and built, as on the original ROM.
+- The names of characters, monsters, bosses, items and maps, and what each animation is, are the decompilation's.
 
 **Fixed**
-- On 106 models, a texture was offered in a different format from the one the model draws. 105 characters were offered the
-  small grey strip that most of them share as a colour (RGBA16) file, and an edit saved through it could also change the 24 bytes
-  stored after the strip, part of another shared texture. A model now always offers the file in the format it draws. The README's
-  [Mods made with earlier versions](README.md#mods-made-with-earlier-versions) says which edits to check.
+- A model no longer offers a texture in a format other than the one it draws: 105 characters were offered the small grey
+  strip that most of them share as a colour file, and an edit saved through it could also change the texture stored after it.
 - A ROM you built opens again after you change a texture that the original game reads past into.
 - Choosing a colour on a ROM you built no longer stops the whole build.
-- Searching "were hare" finds the Were Hare wherever you search.
-- The catalogue button's tooltip said that a ROM you built opens with its textures only. It opens with its models and maps
-  too.
-- PNGs dropped anywhere on the page are added. Before, only a drop on the texture itself worked when the page was opened from
-  your disk.
+- PNGs dropped anywhere on the page are added, also when the page is opened from your disk.
 - Choosing a working folder that already has another version of an edit no longer loses the browser's version: it goes into
   `from_the_browser`.
-- A `tints.json` that can't be read is named and left as it is. Before, it looked like no colours at all and was overwritten.
-- If two files for the same texture are added together, the second is refused by name. Before, the last one replaced the
-  first and both were counted.
+- A colour file that can't be read is named and left as it is, and two files for the same texture are refused by name.
 
 **Changed**
-- The names of characters, monsters, bosses, items and maps, and what each animation is, are the decompilation's. 26 names
-  and Brian's animation labels read differently: the animation labelled "hit" before is his dodge, for example.
-- Exports are sorted into the decompilation's folders, such as `actors/monsters/were_hare`. File names are unchanged, and
-  import has never read folders, so older mods work as they are. In `manifest.csv`, only the `folder` and `used_by` columns
-  changed.
-- `tints.json` names each colour by the display list it's in. Files from earlier versions are read as they are, and kept
-  beside the new one when it is written. Versions before 2.5.0 can't read the new form.
-- Exporting over an earlier export with `--overwrite` first removes that export's own files, so none are left behind in the
-  old folders.
 - The page's wording was revised throughout. Renamed: **Catalogue** is now **Open catalogue**, **Stop on new colours** is
-  **Refuse colours not in the palette** (the command line's `--strict`), the **Source** list is **Show**, and the tabs
-  **Properties** and **DLs** are **Info** and **Display lists** (**Objects** for a room).
-- The README now explains that a file exported before 2.4.0 for one of 93 textures with see-through parts makes those parts
-  solid when it is built, as it has since 2.4.0, and how to correct it. docs/TECHNICAL.md lists the files.
-- The bundled catalogue is the one of the decompilation's version 1.0.
+  **Refuse colours not in the palette** (the command line's `--strict`), the **Source** list is **Show**, the tabs
+  **Properties** and **DLs** are **Info** and **Display lists** (**Objects** for a room), and **Add files or a zip** is
+  **Add a zip**.
+- The command-line version needs Python 3 alone: Pillow is no longer used. Its scripts are `export_images.py` and
+  `build_rom.py`.
+- The bundled catalogue is the one of the decompilation's version 1.0, and only catalogues of version 1.0 or later (schema 3,
+  with the index) are read.
+- The repository now holds what a developer needs: the checks, the generator of the catalogue, and a guide
+  ([docs/DEVELOPING.md](docs/DEVELOPING.md)).
 
-For the original ROM, every exported texture has the same file name and the same pixels, and every mod folder builds the same
-ROM as with 2.4.1, byte for byte.
+## Before 3.0.0: the Eltale Texture Tool
 
 ## 2.4.1: a ROM built from today's decompilation opens again
 

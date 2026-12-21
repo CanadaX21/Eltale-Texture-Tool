@@ -1,15 +1,20 @@
-# no game data in this repository
+# No game data in this repository: ROMs, exported images and builds stay on your computer.
 *.z64
 *.v64
 *.n64
 *.bps
 *.report.txt
-last_rom.txt
-exported_textures/
-my_folder/
+python/last_rom.txt
+eltale_export/
+my_mod*/
 __pycache__/
+# what the checks write: it holds game data
+tests/out/
+# the release ZIP (tools/make_release.py)
+dist/
 # a working folder, if you keep one here
-import/
+edits/
 export/
 build/
-tints.json
+for_the_decompilation/
+from_the_browser/

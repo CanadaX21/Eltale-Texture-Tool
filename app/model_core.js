@@ -99,9 +99,9 @@
     // ---------------------------------------------------------------- the decomp's records (its catalogue, schema 3)
     //
     // Where the game's data is in the ROM a catalogue describes, and the layouts of its records: the catalogue's blocks,
-    // root tables, record layouts, RAM regions and main's variables (the decomp's docs/CATALOGUE.md, "Records"). The tool
-    // keeps no copy of them. setCatalogue() takes the catalogue of the ROM being opened (the original ROM's ships with the
-    // page, catalogue_jp.js; a decomp build's own comes with its ROM), and every address, size and field offset the readers
+    // root tables, record layouts, RAM regions and main's variables (the decomp's docs/CATALOGUE.md, "Records"). This file
+    // keeps no copy of them. setCatalogue() takes the catalogue of the ROM being opened (the original ROM's comes with the
+    // page, catalogue.js; a decomp build's own comes with its ROM), and every address, size and field offset the readers
     // below use comes from it. A name the catalogue does not hold stops the reading with a message saying which: the names
     // are the decomp's own and may change, and no constant stands in for a missing one.
     let REC = null, K = null;
@@ -886,7 +886,7 @@
 
     // ---------------------------------------------------------------- RDP: tile descriptors, TMEM, texture decode
 
-    const FMT_RGBA = 0, FMT_YUV = 1, FMT_CI = 2, FMT_IA = 3, FMT_I = 4;
+    const FMT_CI = 2, FMT_IA = 3;          // the RDP's texture formats that decoding treats apart (gbi.h G_IM_FMT_*)
 
     function fnv(a, h = 0x811C9DC5) {
         for (let i = 0; i < a.length; i++) { h ^= a[i]; h = Math.imul(h, 0x01000193); }

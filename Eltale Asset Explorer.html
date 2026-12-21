@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Eltale Texture Tool</title>
+<title>Eltale Asset Explorer</title>
 <style>
 :root { --bg:#14171c; --panel:#1b1f26; --line:#2c323b; --text:#d9dee5; --dim:#8a93a0; --accent:#3f8cff; --accent-bg:#1d3556; --bad:#ff7b72; color-scheme:dark; }
 * { box-sizing:border-box; }
@@ -85,7 +85,6 @@ button,label.file,select { background:#262b33; color:var(--text); border:1px sol
 button:hover,label.file:hover { border-color:#47505c; }
 button.on { background:var(--accent-bg); border-color:var(--accent); }
 label.file.primary, button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
-button:disabled { opacity:.45; cursor:default; }
 h3 { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); margin:0 0 6px; font-weight:600; }
 .section { padding:10px 12px; border-bottom:1px solid var(--line); }
 #anims { flex:1 1 40%; overflow:auto; min-height:0; font-family:ui-monospace,Consolas,monospace; font-size:12px; }
@@ -147,14 +146,14 @@ body.bare #view { position:fixed; inset:0; }
 </head>
 <body>
 <header>
-  <b>Eltale Texture Tool</b> <span id="version">2.5.0</span>
+  <b>Eltale Asset Explorer</b> <span id="version">3.0.0</span>
   <label class="file primary">Open ROM<input id="romInput" type="file" accept=".z64,.v64,.n64" hidden></label>
   <label class="file" title="Only for a ROM you built from the decompilation. Choose the catalogue file your build wrote (build/eltail.jp.catalogue.json), then open the ROM the same build wrote: its textures, models and maps are then read where your build put them. The original ROM doesn't need one.">Open catalogue<input id="catInput" type="file" accept=".json,.js" hidden></label>
   <span id="catName"></span>
   <span id="romName"></span>
   <button id="romWarn" hidden title="What the catalogue of this build says about it"></button>
   <button id="forget" hidden title="Remove the copy of your ROM this browser keeps so it can reopen it">Forget saved ROM</button>
-  <button id="buildTop" class="primary" disabled title="Build a new ROM with your replaced textures and changed colours. Your original ROM is never changed.">Build ROM</button>
+  <button id="buildTop" class="primary" disabled title="Build a new ROM with your replaced textures and changed colours. The ROM you opened is never changed.">Build ROM</button>
   <button id="helpBtn" title="How this works" aria-label="Help">?</button>
 </header>
 <aside id="left">
@@ -239,24 +238,24 @@ body.bare #view { position:fixed; inset:0; }
     <h3>Your edits</h3>
     <p id="editNote"></p>
     <div id="editList"></div>
-    <div class="btnrow"><button id="addFolder" title="Add a whole folder of edited PNGs. Each file must keep the name it was exported with.">Add a folder</button><button id="addFiles" title="Add edited PNGs, or a zip of them. Each file must keep the name it was exported with.">Add files or a zip</button></div>
+    <div class="btnrow"><button id="addFolder" title="Add a whole folder of edited files, such as an export you painted on, or someone's edits folder. Each file must keep its folders from assets/ down, as the export wrote it.">Add a folder</button><button id="addFiles" title="Add a zip of edited files, kept in their folders from assets/ down, as the export wrote them.">Add a zip</button></div>
     <label class="check" title="Off: the models show the original textures and colours"><input id="optPreview" type="checkbox" checked> Show edits on the models</label>
     <label class="check" title="A colour-indexed texture (CI4 or CI8) can only use the colours of its palette. Ticked: a PNG with any other colour is refused. Not ticked: each pixel of another colour becomes the nearest palette colour, and the report counts them."><input id="optStrict" type="checkbox"> Refuse colours not in the palette</label>
     <label class="check" title="The game sometimes stores the same picture in more than one place. Ticked: your edit goes into every copy. Not ticked: only the copy you replaced changes, and the report lists the others."><input id="optCopies" type="checkbox"> Also change identical copies</label>
     <h3 style="margin-top:12px">New ROM</h3>
     <input id="romStem" type="text" value="my_mod" aria-label="Name of the new ROM" title="The name of the new ROM, and of the zip that Save for the decompilation makes">
     <div class="btnrow"><button id="buildRom" class="primary" disabled>Build ROM</button><button id="saveReport" disabled title="Save the build report below as a text file">Save report</button></div>
-    <div class="btnrow"><button id="saveSource" disabled title="For the Eltale Monsters decompilation: save these edits as a zip for your clone of its source. The zip's READ ME explains how python/apply_to_source.py puts them in.">Save for the decompilation</button></div>
+    <div class="btnrow"><button id="saveSource" disabled title="For the Eltale Monsters decompilation: save these edits as a zip for your clone of it. The zip's READ ME explains how python/apply_to_decomp.py puts them in.">Save for the decompilation</button></div>
     <pre id="report"></pre>
   </div>
   <input id="replaceInput" type="file" accept=".png" hidden>
-  <input id="addFilesInput" type="file" accept=".png,.zip" multiple hidden>
+  <input id="addFilesInput" type="file" accept=".zip" multiple hidden>
   <input id="addFolderInput" type="file" webkitdirectory hidden>
 </aside>
 <footer><span id="status">No ROM open</span></footer>
-<script src="tool/model_core.js"></script>
-<script src="tool/export.js"></script>
-<script src="tool/renderer.js"></script>
+<script src="app/model_core.js"></script>
+<script src="app/model_export.js"></script>
+<script src="app/renderer.js"></script>
 <div id="ask" hidden><div role="alertdialog" aria-modal="true" aria-labelledby="askTitle" aria-describedby="askLines">
   <h2 id="askTitle"></h2>
   <ul id="askLines"></ul>
@@ -274,6 +273,7 @@ body.bare #view { position:fixed; inset:0; }
     <li>Pick a model or room, and open the <b>Textures</b> tab on the right.</li>
     <li>Save one texture, or <b>Export all</b> of them, and paint on your copy in any image editor. Keep its width and height.</li>
     <li>Click the texture and press <b>Replace</b>, or drop your PNG onto it. The model changes straight away.</li>
+    <li>An exported file has the decompilation's name and folders (<code>assets/actors/monsters/were_hare/tex_00.rgba16.png</code>). When you add a folder or zip of edited files, keep those folders: they say which texture a file is.</li>
     <li>Press <b>Build ROM</b>. You get a new ROM to play.</li>
   </ol>
   <h3>Change a colour</h3>
@@ -281,17 +281,16 @@ body.bare #view { position:fixed; inset:0; }
   <h3>Shared textures and colours</h3>
   <p>The game reuses much of its art. The Textures tab shows what uses a texture or colour. If a change would show on more than the one character or picture you're working on, the page lists everything it affects and asks you to confirm first.</p>
   <h3>Your work</h3>
-  <p>The <b>Edits</b> tab lists everything you've changed. Choose a working folder there to keep your work as files on your computer; otherwise it stays in this browser. The <b>Textures</b> tab on the left has every texture of the game, including the font and the menus.</p>
-  <p>If you build the game from the Eltale Monsters decompilation, <b>Open catalogue</b> opens the ROMs you build, and <b>Save for the decompilation</b> moves your edits into its source. The README explains both.</p>
+  <p>The <b>Edits</b> tab lists everything you've changed. Choose a working folder there to keep your work as files on your computer; otherwise it stays in this browser. The <b>Textures</b> tab on the left has every texture and palette of the game, by the decompilation's folders, including the font and the menus.</p>
+  <p>If you build the game from the Eltale Monsters decompilation, <b>Open catalogue</b> opens the ROMs you build, and <b>Save for the decompilation</b> moves your edits into it. The README explains both.</p>
   <button id="helpClose" class="primary">Close</button>
 </div></div>
-<script src="tool/catalogue_jp.js"></script>
-<script src="tool/texture_defs.js"></script>
-<script src="tool/index.js"></script>
-<script src="tool/colours.js"></script>
-<script src="tool/textures.js"></script>
-<script src="tool/source_edits.js"></script>
-<script src="tool/workspace.js"></script>
-<script src="tool/app.js"></script>
+<script src="app/catalogue.js"></script>
+<script src="app/index.js"></script>
+<script src="app/colours.js"></script>
+<script src="app/images.js"></script>
+<script src="app/decomp_edits.js"></script>
+<script src="app/workspace.js"></script>
+<script src="app/app.js"></script>
 </body>
 </html>

@@ -1,19 +1,14 @@
 // What belongs to what: the decompilation's index of the game (its docs/CATALOGUE.md, "The index"), read from the open ROM's catalogue.
-// Names, places, animation roles, owners and the source's paths all come from there; none is kept in this tool. No DOM, so a test can run it in Deno.
-// A build's own catalogue gives that build's index, people it added included. One written before the index existed has none: then the index of the
-// catalogue this tool comes with answers, by the same identities and the original game's numbers.
+// Names, places, animation roles, owners and the source's paths all come from there; none is kept here. No DOM, so a test can run it in Deno.
+// A build's own catalogue gives that build's index, people it added included.
 (function (root) {
     'use strict';
     const hx = v => (typeof v === 'string' ? parseInt(v, 16) : v);
 
-    // Names that the decompilation has only made from a constant, so that they read badly (texture_defs.js, written_names). Each is written our way only
-    // while the index still says exactly `was`: a better name there wins by itself.
-    const written = () => (root.TEXTURE_DEFS && root.TEXTURE_DEFS.written_names) || [];
-
     /** A thing's name as the page shows it: English, else the game's own Japanese (something a build added), else its constant or record. */
     function label(e) {
-        const n = e.name || {}, w = written().find(x => x.kind === e.kind && x.was === n.en && n.en_source === 'constant');
-        return w ? w.say : n.en || n.ja || (e.game && e.game.constant) || e.told_by || 'unnamed';
+        const n = e.name || {};
+        return n.en || n.ja || (e.game && e.game.constant) || e.told_by || 'unnamed';
     }
     const keyOf = e => e.id || e.told_by;        // something a build added has no identity yet: the index names it by its record
 
@@ -44,15 +39,12 @@
     }
 
     class Index {
-        constructor(cat, shipped) {
-            const own = Array.isArray(cat.files) && Array.isArray(cat.entities);
-            const from = own ? cat : shipped;
-            this.own = own;
+        constructor(cat) {
             this.known = new Map();
             this.assets = cat.assets;
-            this.files = new Map(from.files.map(f => [f.id, f]));
-            this.things = from.entities;
-            this.byKey = new Map(from.entities.map(e => [keyOf(e), e]));
+            this.files = new Map(cat.files.map(f => [f.id, f]));
+            this.things = cat.entities;
+            this.byKey = new Map(cat.entities.map(e => [keyOf(e), e]));
             this.people = new Map();
             for (const e of this.all('person')) for (const p of e.placed || []) this.people.set(`${parseInt(p.room, 10)}/${p.row}`, e);
             this.numbers = {};
@@ -71,7 +63,7 @@
          * Whom a file belongs to, and who draws it all the same: the index counts a picture or list to those whose own records lead to it, and the Horse draws
          * lists that are Marmaduke's. So this follows `used_by` from the picture through drawing lists to the animations and maps that use them, and no further. A file that
          * holds the animations of several says nothing of which of them draws it, so only one that is a single thing's counts.
-         * The shipped catalogue has the answer ready (`drawn_also`, make_texture_table.py); game_index.py does the same.
+         * The shipped catalogue has the answer ready (`drawn_also`, tools/make_catalogue.py); game_index.py does the same.
          */
         owners(id) {
             let out = this.known.get(id);

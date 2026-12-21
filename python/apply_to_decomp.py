@@ -1,30 +1,30 @@
-"""Put edits that the Eltale Texture Tool saved for the decompilation ("Save for the decompilation") into a clone of the decompilation.
+"""Put edits that Eltale Asset Explorer saved for the decompilation ("Save for the decompilation") into a clone of the decompilation.
 
-    python3 apply_to_source.py EDITS.zip [--source CLONE] [--check]
+    python3 apply_to_decomp.py EDITS.zip [--clone CLONE] [--check]
 
-Run it where the clone builds (Linux or WSL), in the clone's folder or with --source. The clone must have been through ./configure. See README.md.
+Run it where the clone builds (Linux or WSL), in the clone's folder or with --clone. The clone must have been through ./configure. See README.md.
 
 It changes nothing until it has checked everything:
 - Each file is found by its identity, wherever the clone has it now.
 - What counts is what the clone keeps: a file's untouched copy with your kept change (asset_patches/). A file with an edit that is not kept yet, or a kept
   change that is not in its file, is named, and nothing is written: keep it or drop it first.
-- That kept state must be the picture that the edit was made from, or already the edited one; a display list must set the very colours that the tool saw, in
-  their order, and draw the same with those that change. Anything else is other work of yours.
-- The clone's own converter (tools/image_converter.py) must make exactly the bytes that the tool made.
-Then it copies what it is about to replace of yours to texture_tool_before/, writes the files and keeps them with the clone's own tools/asset_patches.py. If
+- That kept state must be the picture that the edit was made from, or already the edited one; a display list must set the very colours that the application
+  saw, in their order, and draw the same with those that change. Anything else is other work of yours.
+- The clone's own converter (tools/image_converter.py) must make exactly the bytes that the application made.
+Then it copies what it is about to replace of yours to asset_explorer_before/, writes the files and keeps them with the clone's own tools/asset_patches.py. If
 anything fails on the way, it puts its own files back, and only those. If it is killed, run it again: it finishes what is missing.
 
 Only the Python standard library, and what the clone has.
 """
 import argparse, contextlib, datetime, hashlib, importlib, json, os, re, shutil, signal, struct, subprocess, sys, tempfile, zipfile, zlib
 
-WHAT, VERSION = 'Eltale Texture Tool: edits for the decompilation\u2019s source', 1
-LIST = 'eltale_source_edits.json'
-STATE, RUNNING, LOCK = 'assets/.asset_state.tsv', 'assets/.split_running', 'assets/.texture_tool.lock'
+WHAT, VERSION = 'Eltale Asset Explorer: edits for the Eltale decompilation', 1
+LIST = 'eltale_decomp_edits.json'
+STATE, RUNNING, LOCK = 'assets/.asset_state.tsv', 'assets/.split_running', 'assets/.asset_explorer.lock'
 CONVERTER, KEEPER, ROM = 'tools/image_converter.py', 'tools/asset_patches.py', 'build/eltail.jp.z64'
-KEPT, SAFE, TEMP = 'asset_patches', 'texture_tool_before', '.texture_tool'
+KEPT, SAFE, TEMP = 'asset_patches', 'asset_explorer_before', '.asset_explorer'
 IDENT, SHA = re.compile(r'asset-\d{5}'), re.compile(r'[0-9a-f]{40}')
-# a format's PNG as the source writes it: (colour type, samples a pixel), 8 bits each
+# a format's PNG as the decompilation writes it: (colour type, samples a pixel), 8 bits each
 FORMATS = {'rgba16': (6, 4), 'ci4': (3, 1), 'ci8': (3, 1), 'i4': (0, 1), 'i8': (0, 1), 'ia4': (4, 2)}
 LISTS = ('.gfx.inc.c', '.gfxrecords.inc.c')
 BIG = 16 << 20
@@ -78,8 +78,8 @@ def is_colour(c):
 def good_picture(p):
     return (isinstance(p, dict) and IDENT.fullmatch(str(p.get('id'))) and isinstance(p.get('path'), str) and p.get('format') in FORMATS
             and all(type(p.get(k)) is int and 0 < p[k] <= 4096 for k in ('width', 'height')) and all(SHA.fullmatch(str(p.get(k))) for k in ('before', 'after'))
-            and isinstance(p.get('palettes', []), list) and all(isinstance(q, dict) and IDENT.fullmatch(str(q.get('id'))) and SHA.fullmatch(str(q.get('sha1')))
-                                                                and all(type(q.get(k)) is int and 0 <= q[k] <= 65536 for k in ('offset', 'colours')) for q in p.get('palettes', [])))
+            and (p.get('palette') is None or isinstance(p['palette'], dict) and IDENT.fullmatch(str(p['palette'].get('id'))) and SHA.fullmatch(str(p['palette'].get('sha1')))
+                 and p['palette'].get('colours') in (16, 256)))
 
 
 def good_colour(c):
@@ -111,7 +111,7 @@ def load_edits(path):
         if not isinstance(e, dict) or e.get('what') != WHAT:
             raise Stop('the zip\'s %s is not a list of edits for the decompilation' % LIST)
         if e.get('version') != VERSION:
-            raise Stop('these edits are of version %s, and this script reads version %d: use the one that came with the tool that made them' % (shown(e.get('version')), VERSION))
+            raise Stop('these edits are of version %s, and this script reads version %d: use the one that came with the application that made them' % (shown(e.get('version')), VERSION))
         pics, cols, left, base = e.get('pictures'), e.get('colours'), e.get('not_carried'), e.get('made_from')
         if not (all(isinstance(x, list) for x in (pics, cols, left)) and all(good_picture(p) for p in pics) and all(good_colour(c) for c in cols) and all(isinstance(n, dict) for n in left)
                 and isinstance(base, dict) and SHA.fullmatch(str(base.get('rom_sha1'))) and (e.get('builds') is None or SHA.fullmatch(str(e['builds'])))
@@ -136,7 +136,7 @@ def chunks(data, name):
 
 
 def carried(png, p):
-    """the zip's picture, if it is of the form that the tool writes: its size, its colour type, and no more data than that takes"""
+    """the zip's picture, if it is of the form that the application writes: its size, its colour type, and no more data than that takes"""
     name, (ctype, per) = shown(p['path']), FORMATS[p['format']]
     cs = chunks(png, name)
     if not cs or cs[0] != (b'IHDR', struct.pack('>IIBBBBB', p['width'], p['height'], 8, ctype, 0, 0, 0)):
@@ -219,7 +219,7 @@ class Clone:
     def __init__(self):
         for need in (CONVERTER, KEEPER, 'eltail.jp.yaml'):
             if not os.path.isfile(need):
-                raise Stop('%s is not a clone of the decompilation (it has no %s): run this in your clone\'s folder, or give its path with --source' % (os.getcwd(), need))
+                raise Stop('%s is not a clone of the decompilation (it has no %s): run this in your clone\'s folder, or give its path with --clone' % (os.getcwd(), need))
         if os.path.exists(RUNNING):
             raise Stop('the clone\'s last ./configure was cut off (%s is still there): run it again first' % RUNNING)
         if not os.path.isfile(STATE):
@@ -227,7 +227,7 @@ class Clone:
         sys.path.insert(0, os.path.abspath('tools'))
         sys.dont_write_bytecode = True
         self.conv, self.keeper = importlib.import_module('image_converter'), importlib.import_module('asset_patches')
-        self.work = tempfile.TemporaryDirectory(prefix='texture_tool_')
+        self.work = tempfile.TemporaryDirectory(prefix='asset_explorer_')
         self.look()
         if not self.plan.names.path:
             raise Stop('the clone does not say which file has which identity (assets/.files.tsv): run ./configure in it again')
@@ -339,7 +339,7 @@ def plan_colours(clone, ident, cs, made_from):
                    % (f, len(have), len(seen), '; '.join('colour %d from %s to %s' % (c['number'] + 1, c['was'], c['to']) for c in cs)))
     # the same colours in the same order, but do they colour the same? Where the list draws otherwise than the original's, only a ROM of this very clone tells
     if any(len(first) != len(have) or first[i][2] != have[i][2] for i in want) and not clone.built(f, made_from):
-        raise Stop('%s draws other things with the colours to change than the original does. Build your clone, open its ROM and catalogue in the tool and choose the colours there' % f)
+        raise Stop('%s draws other things with the colours to change than the original does. Build your clone, open its ROM and catalogue in Eltale Asset Explorer and choose the colours there' % f)
     new, at = [], 0
     for i, (rgb, spans, _) in enumerate(have):
         if i in want and rgb != want[i]['to']:
@@ -359,15 +359,16 @@ def plan_colours(clone, ident, cs, made_from):
 
 
 def palettes(clone, edits):
-    """what to look at: a picture is kept as colour numbers, so in a clone with another palette its colours are others"""
+    """what to look at: a colour-indexed picture is kept as colour numbers, so in a clone with another palette its colours are others"""
     out = []
     for p in edits['pictures']:
-        for q in p.get('palettes', []):
-            with contextlib.suppress(Stop):
-                f = clone.file(q['id'], q['id'])
-                t = clone.texels('rgba16', read(f), f)[q['offset']:q['offset'] + 2 * q['colours']]
-                if sha(t) != q['sha1']:
-                    out.append('%s draws in the colours of %s, which are others in this clone than in the ROM the edit was made on: look at it in the game' % (clone.file(p['id'], p['path']), f))
+        q = p.get('palette')
+        if not q:
+            continue
+        with contextlib.suppress(Stop):
+            f = clone.file(q['id'], q['id'])
+            if sha(clone.texels('rgba16', read(f), f)[:2 * q['colours']]) != q['sha1']:
+                out.append('%s draws in the colours of %s, which are others in this clone than in the ROM the edit was made on: look at it in the game' % (clone.file(p['id'], p['path']), f))
     return sorted(set(out))
 
 
@@ -557,15 +558,15 @@ def put_back(ours, rows, folders):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('edits', help='the zip that "Save for the decompilation" made in the Texture Tool')
-    ap.add_argument('--source', default='.', help='your clone of the decompilation (default: this folder)')
+    ap.add_argument('edits', help='the zip that "Save for the decompilation" made in Eltale Asset Explorer')
+    ap.add_argument('--clone', default='.', help='your clone of the decompilation (default: this folder)')
     ap.add_argument('--check', action='store_true', help='only say what it would do, and change nothing')
     a = ap.parse_args()
     sys.stdout.reconfigure(errors='replace')
     try:
         import png  # noqa: F401  the clone's converter reads PNGs with it
     except ImportError:
-        own = os.path.join(os.path.abspath(a.source), '.venv', 'bin', 'python3')
+        own = os.path.join(os.path.abspath(a.clone), '.venv', 'bin', 'python3')
         if os.path.isfile(own) and not os.environ.get('TEXTURE_TOOL_AGAIN'):
             os.environ['TEXTURE_TOOL_AGAIN'] = '1'
             os.execv(own, [own, os.path.abspath(__file__), *sys.argv[1:]])
@@ -575,14 +576,14 @@ def main():
     try:
         edits, pngs = load_edits(zipped)
         try:
-            os.chdir(a.source)
+            os.chdir(a.clone)
         except OSError as e:
-            raise Stop('%s: %s' % (a.source, e.strerror))
+            raise Stop('%s: %s' % (a.clone, e.strerror))
         clone = Clone()
         with contextlib.nullcontext() if a.check else alone():
             todo, done = make_plan(clone, edits, pngs)
             for n in edits['not_carried']:
-                print('NOT CARRIED OVER (make this change in the source by hand): %s: %s' % (shown(n.get('what')), shown(n.get('why'))))
+                print('NOT CARRIED OVER (make this change in the decompilation by hand): %s: %s' % (shown(n.get('what')), shown(n.get('why'))))
             for f in sorted(done):
                 print('%s: has this edit already' % f)
             for f in sorted(todo):
@@ -609,7 +610,7 @@ def main():
         print('Your own versions of what it replaced, and of the changes you had kept for it, are in %s' % os.path.abspath(safe))
     print('To build the changed ROM:\n  ninja                                       (it ends with FAILED, because the ROM no longer matches the original: that is expected)\n  python3 tools/n64crc.py build/eltail.jp.z64     (updates the checksum in the ROM header)')
     if edits.get('builds'):
-        print('If your clone holds nothing but what the ROM you had open in the tool held, plus these edits, it builds the same ROM as the tool:\n  SHA-1 %s' % edits['builds'])
+        print('If your clone holds nothing but what the ROM you had open in Eltale Asset Explorer held, plus these edits, it builds the same ROM as the application:\n  SHA-1 %s' % edits['builds'])
 
 
 if __name__ == '__main__':
