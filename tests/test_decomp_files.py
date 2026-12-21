@@ -1,4 +1,4 @@
-"""The files against the decompilation's own: the exports are its files, and a file is read as its converter reads it.
+"""Checks the exported files against the files the decompilation extracts, and the conversion of edited files against its converter.
 
     ELTALE_DECOMP=CLONE CLONE/.venv/bin/python3 tests/test_decomp_files.py      (Linux or WSL; after test_images.py, which makes the exports)
 
