@@ -22,7 +22,8 @@ if (cmd === 'export') {
     for (const c of JSON.parse(Deno.readTextFileSync(cases))) {
         const files = walk(c.folder), colours = files.find(f => f.path === 'colours.json');
         let raw = null;
-        if (colours) { try { raw = JSON.parse(new TextDecoder().decode(colours.bytes)); } catch (e) { raw = { unreadable: e.message }; } }
+        // as the page's working folder reads it (workspace.js, getColours): without a byte-order mark, and nothing where the file is empty
+        if (colours) { try { const text = new TextDecoder().decode(colours.bytes); raw = text.trim() ? JSON.parse(text) : null; } catch (e) { raw = { unreadable: e.message }; } }
         const r = await new I.Importer(rom, { strict: !!c.strict, allCopies: !!c.allCopies }).run(files.filter(f => f.path !== 'colours.json'), raw);
         const res = r.refused && r.refused.length ? { refused: r.refused } : r.none ? { none: true } : { lines: r.lines, sha1: I.sha1(r.rom) };
         if (r.rom) Deno.writeFileSync(`${out}/${c.name}.z64`, r.rom);

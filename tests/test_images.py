@@ -172,6 +172,54 @@ w_, h_ = rgb16['w'], rgb16['h']
 c = lambda k, b_: struct.pack('>I', len(b_)) + k + b_ + struct.pack('>I', zlib.crc32(k + b_))
 sixteen = b'\x89PNG\r\n\x1a\n' + c(b'IHDR', struct.pack('>IIBBBBB', w_, h_, 16, 6, 0, 0, 0)) + c(b'IDAT', zlib.compress(b''.join(b'\0' + bytes(w_ * 8) for _ in range(h_)))) + c(b'IEND', b'')
 cases.append(dict(name='16_bit', folder=folder('16_bit', [(rgb16['path'], sixteen)])))
+# PNGs that break the PNG standard: both refuse them in the same words, and neither crashes
+good = IM.file_png(rom, rgb16)
+
+
+def chunks_of(data):
+    out, o = [], 8
+    while o + 12 <= len(data):
+        n = struct.unpack('>I', data[o:o + 4])[0]
+        out.append([data[o + 4:o + 8], data[o + 8:o + 8 + n]])
+        o += 12 + n
+    return out
+
+
+def png_of(chunks):
+    return b'\x89PNG\r\n\x1a\n' + b''.join(c(k, d) for k, d in chunks)
+
+
+def bent(fn):
+    ch = chunks_of(good)
+    fn(ch)
+    return png_of(ch)
+
+
+ihdr = lambda w_, h_, d_, t_, comp=0, filt=0, il=0: struct.pack('>IIBBBBB', w_, h_, d_, t_, comp, filt, il)
+plain = zlib.compress(b''.join(b'\0' + bytes(w_ * 4) for _ in range(h_)))
+pal_ = ci8 if ci8 else rgb16
+malformed = {
+    'empty_sbit': lambda ch: ch.insert(1, [b'sBIT', b'']),
+    'long_sbit': lambda ch: ch.insert(1, [b'sBIT', b'\x08' * 300000]),
+    'huge_header': lambda ch: ch.__setitem__(0, [b'IHDR', ihdr(65535, 65535, 8, 6)]),
+    'no_iend': lambda ch: ch.pop(),
+    'two_headers': lambda ch: ch.insert(1, [b'IHDR', ch[0][1]]),
+    'trns_after_data': lambda ch: ch.insert(-1, [b'tRNS', b'\0\0\0\0\0\0']),
+    'trns_with_alpha': lambda ch: ch.insert(1, [b'tRNS', b'\0\0\0\0\0\0']),
+    'filter_method': lambda ch: ch.__setitem__(0, [b'IHDR', ihdr(w_, h_, 8, 6, filt=1)]),
+    'extra_rows': lambda ch: ch.__setitem__(1, [b'IDAT', zlib.compress(b''.join(b'\0' + bytes(w_ * 4) for _ in range(h_ + 1)))]),
+    'bytes_after_zlib': lambda ch: ch.__setitem__(1, [b'IDAT', plain + b'\0\0']),
+    'no_adler': lambda ch: ch.__setitem__(1, [b'IDAT', plain[:-4]]),
+    'palette_in_grey': lambda ch: (ch.__setitem__(0, [b'IHDR', ihdr(w_, h_, 8, 0)]), ch.insert(1, [b'PLTE', b'\0' * 3]), ch.__setitem__(2, [b'IDAT', zlib.compress(b''.join(b'\0' + bytes(w_) for _ in range(h_)))])),
+}
+for name, fn in malformed.items():
+    cases.append(dict(name='malformed_' + name, folder=folder('malformed_' + name, [(rgb16['path'], bent(fn))])))
+# colours.json as an editor may save it: both read it the same way
+col = {'format': 1, 'colours': {'asset-10983:0': {'was': first, 'to': [16, 160, 64]}}}
+cases.append(dict(name='colours_bom', folder=folder('colours_bom', [], None, '\ufeff' + json.dumps(col))))
+cases.append(dict(name='colours_empty', folder=folder('colours_empty', [(rgb16['path'], rgba(rgb16, paint))], None, '')))
+cases.append(dict(name='colours_float', folder=folder('colours_float', [], None, json.dumps(col).replace('[16, 160, 64]', '[16.0, 160, 64]'))))
+cases.append(dict(name='colours_format_true', folder=folder('colours_format_true', [], None, json.dumps(col).replace('"format": 1', '"format": true'))))
 
 json.dump(cases, open(os.path.join(OUT, 'cases.json'), 'w'))
 before = {x['name']: tree(x['folder']) for x in cases}
@@ -182,7 +230,8 @@ want_refused = {'palette_changed': 'a palette cannot be changed', 'wrong_size': 
                 'no_game_path': 'no texture or palette of the game has this path', 'a_bare_name': 'no texture or palette of the game has this path',
                 'twice': 'the same file as', 'old_names': 'Texture Tool 1 and 2', 'old_colours_form': 'is not one this version reads',
                 'colours_unreadable': 'can\u2019t be read', 'colour_made_from_another': 'the change was made from', 'colour_of_no_list': 'isn\u2019t a display list',
-                'strict_off_palette': 'not in its palette'}
+                'strict_off_palette': 'not in its palette', 'colours_format_true': 'is not one this version reads'}
+want_refused.update({'malformed_' + k: 'not a PNG that can be read' for k in malformed})
 for x in cases:
     js = json.load(open(os.path.join(OUT, 'js', x['name'] + '.json'), encoding='utf-8'))
     args = [x['folder'], '--rom', ROM, '--out', os.path.join(OUT, 'py', x['name'] + '.z64')] + (['--strict'] if x.get('strict') else []) + (['--all-copies'] if x.get('allCopies') else [])
@@ -199,7 +248,7 @@ for x in cases:
         lines = open(got + '.report.txt', encoding='utf-8').read().splitlines() if code == 0 else []
         same = code == 0 and hashlib.sha1(open(got, 'rb').read()).hexdigest() == js['sha1'] and [flag(l) for l in js['lines']] == lines
         check(same and x['name'] not in want_refused, '%s: the same ROM and report from both: %s' % (x['name'], js['lines'][0] if js.get('lines') else js) + ('' if same else ' | PYTHON: %s' % said.strip()[-300:]))
-    check(tree(x['folder']) == before[x['name']], '%s: its folder is as it was' % x['name']) if x['name'] in ('old_names', 'old_colours_form', 'colours_unreadable') else None
+    check(tree(x['folder']) == before[x['name']], '%s: its folder is as it was' % x['name']) if x['name'] in ('old_names', 'old_colours_form', 'colours_unreadable') or x['name'].startswith('malformed_') else None
 check(open(os.path.join(OUT, 'py', 'all_copies.z64'), 'rb').read() != open(os.path.join(OUT, 'py', 'copies.z64'), 'rb').read(), 'identical copies change only when asked')
 
 # ---------------------------------------------------------------- exporting over an export
@@ -212,6 +261,13 @@ open(os.path.join(old, 'monsters', 'tex_86F770_16x1_rgba16.png'), 'wb').write(b'
 was = tree(old)
 code, said = py('export_images.py', ROM, '--out', old, '--overwrite')
 check(code != 0 and 'Texture Tool 1 or 2' in said and tree(old) == was, 'an export of Texture Tool 2 is refused, even with --overwrite, and left as it was')
+mine = os.path.join(OUT, 'my_own_folder')
+os.makedirs(os.path.join(mine, 'assets', 'actors'))
+open(os.path.join(mine, 'assets', 'actors', 'my edit.png'), 'wb').write(b'mine')
+was = tree(mine)
+for extra in ([], ['--overwrite']):
+    code, said = py('export_images.py', ROM, '--out', mine, *extra)
+    check(code != 0 and 'aren\'t an export' in said and tree(mine) == was, 'a folder of other files is never exported into%s, and left as it was' % (' (even with --overwrite)' if extra else ''))
 code, said = py('export_images.py', ROM, '--out', pyx, '--overwrite')
 check(code == 0 and tree(pyx) == {k: hashlib.sha1(v).hexdigest() for k, v in a.items()}, 'with --overwrite, the same export again')
 

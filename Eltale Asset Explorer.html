@@ -245,7 +245,7 @@ body.bare #view { position:fixed; inset:0; }
     <h3 style="margin-top:12px">New ROM</h3>
     <input id="romStem" type="text" value="my_mod" aria-label="Name of the new ROM" title="The name of the new ROM, and of the zip that Save for the decompilation makes">
     <div class="btnrow"><button id="buildRom" class="primary" disabled>Build ROM</button><button id="saveReport" disabled title="Save the build report below as a text file">Save report</button></div>
-    <div class="btnrow"><button id="saveSource" disabled title="For the Eltale Monsters decompilation: save these edits as a zip for your clone of it. The zip's READ ME explains how python/apply_to_decomp.py puts them in.">Save for the decompilation</button></div>
+    <div class="btnrow"><button id="saveSource" disabled title="For the Eltale decompilation: save these edits as a zip for your clone of it. The zip's READ ME explains how python/apply_to_decomp.py puts them in.">Save for the decompilation</button></div>
     <pre id="report"></pre>
   </div>
   <input id="replaceInput" type="file" accept=".png" hidden>
@@ -273,7 +273,7 @@ body.bare #view { position:fixed; inset:0; }
     <li>Pick a model or room, and open the <b>Textures</b> tab on the right.</li>
     <li>Save one texture, or <b>Export all</b> of them, and paint on your copy in any image editor. Keep its width and height.</li>
     <li>Click the texture and press <b>Replace</b>, or drop your PNG onto it. The model changes straight away.</li>
-    <li>An exported file has the decompilation's name and folders (<code>assets/actors/monsters/were_hare/tex_00.rgba16.png</code>). When you add a folder or zip of edited files, keep those folders: they say which texture a file is.</li>
+    <li>An exported file has the decompilation's name and folders (<code>assets/actors/monsters/were_hare/tex_073.rgba16.png</code>). When you add a folder or zip of edited files, keep those folders: they say which texture a file is.</li>
     <li>Press <b>Build ROM</b>. You get a new ROM to play.</li>
   </ol>
   <h3>Change a colour</h3>
@@ -282,7 +282,7 @@ body.bare #view { position:fixed; inset:0; }
   <p>The game reuses much of its art. The Textures tab shows what uses a texture or colour. If a change would show on more than the one character or picture you're working on, the page lists everything it affects and asks you to confirm first.</p>
   <h3>Your work</h3>
   <p>The <b>Edits</b> tab lists everything you've changed. Choose a working folder there to keep your work as files on your computer; otherwise it stays in this browser. The <b>Textures</b> tab on the left has every texture and palette of the game, by the decompilation's folders, including the font and the menus.</p>
-  <p>If you build the game from the Eltale Monsters decompilation, <b>Open catalogue</b> opens the ROMs you build, and <b>Save for the decompilation</b> moves your edits into it. The README explains both.</p>
+  <p>If you build the game from the Eltale decompilation, <b>Open catalogue</b> opens the ROMs you build, and <b>Save for the decompilation</b> moves your edits into it. The README explains both.</p>
   <button id="helpClose" class="primary">Close</button>
 </div></div>
 <script src="app/catalogue.js"></script>

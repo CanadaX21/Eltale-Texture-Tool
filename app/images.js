@@ -303,43 +303,81 @@
 
     /**
      * A PNG as it is stored (png_files.read): { w, h, type, depth, plte, trns, sbit, samples }, the samples unpacked one value each (16-bit ones whole),
-     * row after row, an interlaced image put together. Refused for what no PNG reader takes: a damaged chunk, header or image data.
+     * row after row, an interlaced image put together. The structure is checked strictly, the same way in Python, so that a file that breaks the PNG
+     * standard is refused rather than read one way here and another by the decompilation's converter: the header first and once, with valid methods;
+     * a palette, tRNS and sBIT of valid lengths, before the image data; the image data in one run, a zlib stream that ends where it ends, with its
+     * checksum, and exactly the rows the header gives; an IEND. A size beyond any texture's is refused before anything is allocated.
      */
     async function readPng(bytes) {
-        const SIG = [137, 80, 78, 71, 13, 10, 26, 10], cannot = why => new Refused(`not a PNG that can be read (${why})`);
+        const cannot = why => new Refused(`not a PNG that can be read (${why})`);
+        try { return await parsePng(bytes, cannot); }
+        catch (e) { if (e instanceof Refused) throw e; throw cannot('its data is not valid'); }
+    }
+    const MAX_PIXELS = 4096 * 4096;
+    const adler32 = b => { let a = 1, s = 0; for (let i = 0; i < b.length; i++) { a = (a + b[i]) % 65521; s = (s + a) % 65521; } return (s * 65536 + a) >>> 0; };
+    async function parsePng(bytes, cannot) {
+        const SIG = [137, 80, 78, 71, 13, 10, 26, 10];
         if (bytes.length < 8 || SIG.some((v, i) => bytes[i] !== v)) throw cannot('it has no PNG signature');
         const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-        let ihdr = null, plte = null, trns = null, sbit = null, ended = false;
+        let head = null, plte = null, trns = null, sbit = null, ended = false, inData = false, pastData = false;
         const idat = [];
-        for (let o = 8; o + 12 <= bytes.length && !ended;) {
+        for (let o = 8; o + 12 <= bytes.length;) {
             const n = dv.getUint32(o), kind = String.fromCharCode(...bytes.subarray(o + 4, o + 8));
             if (o + 12 + n > bytes.length) throw cannot(`its ${kind} chunk is cut short`);
             if (crc32(bytes.subarray(o + 4, o + 8 + n)) !== dv.getUint32(o + 8 + n)) throw cannot(`its ${kind} chunk is damaged`);
             const d = bytes.subarray(o + 8, o + 8 + n);
-            if (kind === 'IHDR') ihdr = d;
-            else if (kind === 'PLTE') plte = d;
-            else if (kind === 'tRNS') trns = d;
-            else if (kind === 'sBIT') sbit = d;
-            else if (kind === 'IDAT') idat.push(d);
-            else if (kind === 'IEND') ended = true;
             o += 12 + n;
+            if (!head && kind !== 'IHDR') throw cannot('it does not begin with its header');
+            if (kind === 'IHDR') {
+                if (head) throw cannot('it has two headers');
+                if (n !== 13) throw cannot('its header is not valid');
+                const v = new DataView(d.buffer, d.byteOffset, 13);
+                head = { w: v.getUint32(0), h: v.getUint32(4), depth: d[8], type: d[9], comp: d[10], filt: d[11], interlace: d[12] };
+                continue;
+            }
+            if (kind === 'IDAT') {
+                if (pastData) throw cannot('its image data is split by other chunks');
+                inData = true; idat.push(d);
+                continue;
+            }
+            if (inData) pastData = true;
+            if (kind === 'IEND') { ended = true; break; }
+            if (kind === 'PLTE' || kind === 'tRNS' || kind === 'sBIT') {
+                if (inData) throw cannot(`its ${kind} chunk comes after its image data`);
+                if (kind === 'PLTE') { if (plte) throw cannot('it has two palettes'); plte = d; }
+                else if (kind === 'tRNS') { if (trns) throw cannot('it has two tRNS chunks'); if (head.type === 3 && !plte) throw cannot('its tRNS chunk comes before its palette'); trns = d; }
+                else { if (sbit) throw cannot('it has two sBIT chunks'); sbit = d; }
+            }
         }
-        if (!ihdr || ihdr.length !== 13 || !idat.length) throw cannot('a chunk it needs is missing');
-        const hv = new DataView(ihdr.buffer, ihdr.byteOffset, 13), w = hv.getUint32(0), h = hv.getUint32(4), depth = ihdr[8], type = ihdr[9], interlace = ihdr[12];
+        if (!head || !idat.length) throw cannot('a chunk it needs is missing');
+        if (!ended) throw cannot('it has no end (IEND)');
+        const { w, h, depth, type, interlace } = head;
         const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[type], depths = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] }[type];
-        if (!channels || !depths.includes(depth) || !w || !h || interlace > 1) throw cannot('its header is not valid');
-        if (type === 3 && (!plte || !plte.length || plte.length % 3)) throw cannot('its palette is missing');
+        if (!channels || !depths.includes(depth) || !w || !h || head.comp !== 0 || head.filt !== 0 || interlace > 1) throw cannot('its header is not valid');
+        if (w * h > MAX_PIXELS) throw cannot(`it is ${w}x${h}, larger than any texture of the game`);
+        if (plte && (type === 0 || type === 4)) throw cannot('it has a palette, which a grey image may not have');
+        if (plte && (!plte.length || plte.length % 3 || plte.length / 3 > 256 || type === 3 && plte.length / 3 > 1 << depth)) throw cannot('its palette is not valid');
+        if (type === 3 && !plte) throw cannot('its palette is missing');
+        if (trns && (type === 4 || type === 6)) throw cannot('it has a tRNS chunk, which an image with alpha may not have');
+        if (trns && (type === 0 && trns.length !== 2 || type === 2 && trns.length !== 6 || type === 3 && trns.length > plte.length / 3)) throw cannot('its tRNS chunk is not valid');
+        if (sbit && (sbit.length !== { 0: 1, 2: 3, 3: 3, 4: 2, 6: 4 }[type] || [...sbit].some(v => v < 1 || v > (type === 3 ? 8 : depth)))) throw cannot('its sBIT chunk is not valid');
+        const data = joinParts(idat), m = data.length;
         let raw;
-        try { raw = await stream(joinParts(idat), DecompressionStream, 'deflate'); } catch { throw cannot('its image data is damaged'); }
+        try { raw = await stream(data, DecompressionStream, 'deflate'); } catch { throw cannot('its image data is damaged'); }
+        // the zlib stream ends where the image data ends, with its checksum: decoders differ in what they let pass otherwise
+        if (m < 6 || adler32(raw) !== ((data[m - 4] << 24 | data[m - 3] << 16 | data[m - 2] << 8 | data[m - 1]) >>> 0)) throw cannot('its image data is damaged');
+        const passes = interlace ? [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]] : [[0, 0, 1, 1]];
+        const size = ([x0, y0, dx, dy]) => { const pw = Math.ceil((w - x0) / dx), ph = Math.ceil((h - y0) / dy); return pw > 0 && ph > 0 ? ph * (1 + Math.ceil(pw * channels * depth / 8)) : 0; };
+        const want = passes.reduce((t, p) => t + size(p), 0);
+        if (raw.length !== want) throw cannot(raw.length < want ? 'its image data is cut short' : 'it has more image data than its size');
         const samples = new Uint16Array(w * h * channels), bpp = Math.max(1, (channels * depth) >> 3);
         let at = 0;
-        const pass = (x0, y0, dx, dy) => {
+        for (const [x0, y0, dx, dy] of passes) {
             const pw = Math.ceil((w - x0) / dx), ph = Math.ceil((h - y0) / dy);
-            if (pw <= 0 || ph <= 0) return;
+            if (pw <= 0 || ph <= 0) continue;
             const stride = Math.ceil(pw * channels * depth / 8);
             let prev = new Uint8Array(stride);
             for (let py = 0; py < ph; py++) {
-                if (at + 1 + stride > raw.length) throw cannot('its image data is cut short');
                 const f = raw[at++], line = raw.slice(at, at + stride);
                 at += stride;
                 if (f > 4) throw cannot('a row has an unknown filter');
@@ -359,9 +397,7 @@
                     samples[((y0 + py * dy) * w + x0 + px * dx) * channels + c] = v;
                 }
             }
-        };
-        if (interlace) for (const p of [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]]) pass(...p);
-        else pass(0, 0, 1, 1);
+        }
         return { w, h, type, depth, plte, trns, sbit, samples };
     }
 
@@ -527,7 +563,7 @@
     class Importer {
         constructor(rom, { strict = false, allCopies = false } = {}) {
             this.src = rom; this.strict = strict; this.allCopies = allCopies;
-            // the same picture stored more than once: the same texels, format and size
+            // the same picture stored more than once: the same texels, format, size and palette
             this.byArt = new Map();
             for (const t of S.records) if (t.kind === 'texture') {
                 const k = this.artKey(t);
@@ -535,7 +571,7 @@
                 this.byArt.get(k).push(t);
             }
         }
-        artKey(t) { return `${sha1(texelsOf(this.src, t))}|${t.conv}|${t.w}|${t.h}`; }
+        artKey(t) { return `${sha1(texelsOf(this.src, t))}|${t.conv}|${t.w}|${t.h}|${t.palette || ''}`; }
 
         /** The file a path is: one whose path ends with a catalogued one, from assets/ or from the folder under it. */
         find(path) {
@@ -627,8 +663,7 @@
                     seen.set(t.path, file.path);
                     r = this.encode(t, await readPng(file.bytes));
                 } catch (e) {
-                    if (!(e instanceof Refused)) throw e;
-                    refused.push(`${file.path}: ${e.message}`);
+                    refused.push(`${file.path}: ${e instanceof Refused ? e.message : 'could not be read (' + e.message + ')'}`);
                     continue;
                 }
                 if (!r.changes.size) continue;

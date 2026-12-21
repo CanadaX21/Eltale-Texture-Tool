@@ -9,7 +9,7 @@ application follows: its documents aren't repeated here.
 
 | Path | What it is |
 |---|---|
-| `Eltale Asset Explorer.html` | The application: one page, opened from disk. It loads the scripts below in order; there is no build step |
+| `Eltale Asset Explorer.html` | The application: one page, opened from disk, with no build step. It loads the scripts of `app/` as classic scripts, not modules, because a browser refuses modules on a page opened from `file://`: first `model_core.js`, `model_export.js` and `renderer.js`, then `catalogue.js`, `index.js`, `colours.js`, `images.js`, `decomp_edits.js`, `workspace.js` and `app.js`. Each sets one global (`ModelCore`, `ModelExport`, `ELTALE_CATALOGUE`, `EltaleIndex`, `EltaleColours`, `EltaleImages`, `DecompEdits`, `Workspace`); all but `renderer.js`, `workspace.js` and `app.js` use no DOM, so the checks load them in Deno (`tests/lib/setup.js`) |
 | `app/catalogue.js` | The decompilation's catalogue of the original ROM, cut down to what the application reads. Generated: never edit it by hand |
 | `app/index.js` | The index of the game, read from the catalogue: what each file is, whom it belongs to, names, what a change reaches |
 | `app/images.js` | The files: the catalogue and ROM checks, one record per texture and palette, export, PNG reading and writing, the decompilation's conversion rules, building a ROM from edited files |
@@ -26,9 +26,10 @@ application follows: its documents aren't repeated here.
 | `tests/` | The checks ([tests/README.md](../tests/README.md)) |
 | `docs/` | This guide and the technical notes |
 
-The page and the command-line version follow the same rules and use the same words: a report, a refusal or a message changed
-in one is changed in the other, and `tests/test_images.py` compares them. Only the names of the two command-line options differ
-from the page's checkboxes.
+The page and the command-line version follow the same rules and write the same reports and file refusals: a report line or a
+refusal changed in one is changed in the other, and `tests/test_images.py` compares them. Only the names of the two command-line
+options differ from the page's checkboxes; messages that belong to one front end alone (how to open a ROM, the drag-and-drop
+helper's) are worded for it.
 
 ## Where the application's knowledge comes from
 
@@ -46,6 +47,10 @@ The files' content and the conversion rules are the decompilation's too: the exp
 **Kept here, because the decompilation doesn't give it yet:**
 - the shape of each palette image (16 x 16 for 256 colours, and so on): `tools/make_catalogue.py` reads it from the decompilation's
   own PNG and writes it into `app/catalogue.js`;
+- what the viewer needs to draw as the game does, taken from frames captured from the running game: the render state a model and
+  a room are drawn in (`ACTOR_STATE` in `app/app.js`, `ROOM_STATES` in `app/model_core.js`), Brian's scale (`BRIAN_SCALE`), the
+  rate of the monsters' fast animations (`MONSTER_FAST_RATE`), the near and far planes of the fog (15 and 2400, `gameClip`), and
+  the textures that rooms scroll, with their heights (`SCROLL_TEXTURE_NAMES`, `SCROLL_HEIGHTS`);
 - the story order of the maps and the outdoor area each belongs to (`MAP_STORY` in `app/model_core.js`), and the order of the
   monsters' areas (`WALKTHROUGH`); `test_world.js` holds both against the ROM (its doors, its bosses, its encounter tables and the Map page's
   region images);
@@ -67,19 +72,35 @@ python3 /path/to/Eltale-Asset-Explorer/tools/make_catalogue.py .
 lists that set a colour) and the headers of its palette PNGs. It writes no ROM bytes into the catalogue, only offsets, sizes,
 hashes, names and paths. It stops without writing anything if the catalogue is of a modified build, reports a problem, or gives two
 files a path that ends another. It records the decompilation's commit it was made from (`made.decompilation`). Run all the checks
-afterwards; `test_catalogue.py` confirms that the file in the repository is what the generator makes.
+afterwards; `test_catalogue.py` confirms that the file in the repository is what the generator makes from that commit. If the
+decompilation's content changed, numbers in the documents and the checks may change with it: the files' count (README, TECHNICAL.md,
+`test_page.js`'s "Export all 3,466 files"), the grey textures' and palettes' counts (TECHNICAL.md), and the models', maps' and rooms'
+counts (README, `test_models.js`, `test_world.js`).
 
 ## The checks
 
 [tests/README.md](../tests/README.md) lists them and how to run each. In short:
 
-- **What you need:** [Deno](https://deno.com) and [Python 3](https://www.python.org/downloads/); Microsoft Edge or Google Chrome
-  for the page's check; Pillow for `test_gif.py` only (`python -m pip install pillow`); your original Japanese ROM, given in
-  `ELTALE_ROM`. For the checks against the decompilation: a clone of it that has built the original ROM, given in
-  `ELTALE_DECOMP`, and run with that clone's Python where it builds (Linux or WSL).
-- **Order:** `test_images.py`, `test_models.js`, `test_gif.py`, `test_world.js`, `test_page.js` with the ROM alone; then, where the decompilation
-  builds, `test_decomp_files.py`, `test_catalogue.py`, and `test_decomp.py` with the zips that `decomp_zips.js` makes; then
-  `test_images.py` once more, which now also checks the page's reading against the decompilation's converter.
+- **What you need:** [git](https://git-scm.com), [Deno](https://deno.com) and [Python 3](https://www.python.org/downloads/);
+  Microsoft Edge or Google Chrome for the page's check (`BROWSER` names another program); Pillow for `test_gif.py` only
+  (`python -m pip install pillow`); your original Japanese ROM, its path in `ELTALE_ROM`. The checks run Python as `python`;
+  set `PYTHON` to use another command.
+- **For the checks against the decompilation:** a clone of it at the commit that `app/catalogue.js` was made from (its
+  `made.decompilation`; for 3.0.0, version 1.0, `0e08a87`), built for the original ROM with its catalogue, where it builds (Linux
+  or WSL; its `docs/BUILDING.md`):
+
+  ```
+  git clone --recursive https://github.com/CanadaX21/Eltale.git && cd Eltale
+  git checkout 0e08a87                  # the commit app/catalogue.js names
+  cp "<your ROM>" baserom.jp.z64
+  tools/setup.sh && ./configure && ninja
+  ninja -f catalogue.ninja build/eltail.jp.catalogue.json
+  ```
+
+  Its path goes in `ELTALE_DECOMP`, and these checks run with its Python, `.venv/bin/python3`, which has pypng.
+- **Order:** `test_images.py`, `test_models.js`, `test_gif.py`, `test_world.js`, `test_page.js` with the ROM alone; then, where the
+  decompilation builds, `test_decomp_files.py`, `test_catalogue.py`, and `test_decomp.py` with the zips that `decomp_zips.js` makes;
+  then `test_images.py` once more, which now also checks the page's reading against the decompilation's converter.
 - **Output** goes to `tests/out/`, which git ignores: it holds exported art, ROMs and reports, which are game data. Keep it on your
   computer.
 
@@ -118,8 +139,13 @@ frames used them.
    python tools/make_release.py
    ```
 
-   It refuses to go on if a tracked file is changed or a file is not tracked, or if the version differs between the files above;
-   then it writes `dist/Eltale-Asset-Explorer-<version>.zip` from a fixed list of what a user needs: the page and `app/`, `python/`
-   without its development files, `README.md`, `CHANGELOG.md`, `LICENSE` and `docs/TECHNICAL.md`. It refuses any other file, and any
-   ROM, PNG or ZIP. It prints the ZIP's size and SHA-256.
-4. Tag the commit `v<version>` and publish a GitHub release with the ZIP and the changelog's section as its notes.
+   It refuses to go on if a tracked file is changed or a file is neither tracked nor ignored, if the version differs between the
+   files above, if `app/` or `python/` holds a file that its list doesn't name, or if a listed file is a ROM, a PNG or a ZIP. Then
+   it writes `dist/Eltale-Asset-Explorer-<version>.zip` from that list, which holds what a user needs: the page and `app/`, every
+   file of `python/`, `README.md`, `CHANGELOG.md`, `LICENSE` and `docs/TECHNICAL.md`, under one folder, "Eltale Asset Explorer".
+   On one machine, the same commit gives the same ZIP. Another Python's zlib may compress the same files differently, so it also
+   prints a digest of the files themselves, which is the same everywhere for the same commit, beside the ZIP's size and SHA-256.
+4. Check the ZIP itself: unpack it into a new folder and run the page's check on what it holds,
+   `deno run -A tests/test_page.js "<that folder>/Eltale Asset Explorer"`.
+5. Tag the commit `v<version>` and publish a GitHub release with the ZIP and short release notes: what the version changes for its
+   users, and how to start. `CHANGELOG.md` keeps the details.

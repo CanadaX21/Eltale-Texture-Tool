@@ -20,10 +20,13 @@ def not_original(path, rom):
 
 
 def earlier_export(out):
-    """'3' for a folder that holds an export of this version, '2' for one of Texture Tool 1 or 2, None for neither"""
+    """'3' for a folder that holds an export of this version, '2' for one of Texture Tool 1 or 2, 'other' for a folder that holds anything
+    else, None for no folder or an empty one"""
+    if not os.path.isdir(out) or not os.listdir(out):
+        return None
     p = os.path.join(out, 'manifest.csv')
     if not os.path.isfile(p):
-        return None
+        return 'other'
     with open(p, encoding='utf-8', newline='') as f:
         head = next(csv.reader(f), [])
     return '3' if head == IM.MANIFEST_HEAD else '2'
@@ -56,6 +59,9 @@ def main(argv=None):
     if before == '2':
         raise SystemExit('"%s" holds an export of Texture Tool 1 or 2, whose files this version does not use. Export into another folder; the earlier one '
                          'stays as it is. Nothing was written.' % a.out)
+    if before == 'other':
+        raise SystemExit('"%s" already holds files that aren\'t an export, and an export could write over them. Export into a new or empty folder. '
+                         'Nothing was written.' % a.out)
     if before and not a.overwrite:
         raise SystemExit('"%s" already holds an export, and changes you made inside it would be lost. Choose another --out, or add --overwrite. '
                          'Nothing was written.' % a.out)

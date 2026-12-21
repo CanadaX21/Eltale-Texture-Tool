@@ -366,9 +366,15 @@ def palettes(clone, edits):
         if not q:
             continue
         with contextlib.suppress(Stop):
+            pic = clone.file(p['id'], p['path'])
+            rel = clone.plan.names.path.get(q['id'])
+            if not rel or not rel.endswith('.png'):
+                out.append('%s draws in the colours of palette %s, which the decompilation keeps among records, so its colours can\'t be compared here: '
+                           'if your clone changed that palette, look at the picture in the game' % (pic, q['id']))
+                continue
             f = clone.file(q['id'], q['id'])
             if sha(clone.texels('rgba16', read(f), f)[:2 * q['colours']]) != q['sha1']:
-                out.append('%s draws in the colours of %s, which are others in this clone than in the ROM the edit was made on: look at it in the game' % (clone.file(p['id'], p['path']), f))
+                out.append('%s draws in the colours of %s, which are others in this clone than in the ROM the edit was made on: look at it in the game' % (pic, f))
     return sorted(set(out))
 
 
@@ -567,8 +573,8 @@ def main():
         import png  # noqa: F401  the clone's converter reads PNGs with it
     except ImportError:
         own = os.path.join(os.path.abspath(a.clone), '.venv', 'bin', 'python3')
-        if os.path.isfile(own) and not os.environ.get('TEXTURE_TOOL_AGAIN'):
-            os.environ['TEXTURE_TOOL_AGAIN'] = '1'
+        if os.path.isfile(own) and not os.environ.get('ASSET_EXPLORER_AGAIN'):
+            os.environ['ASSET_EXPLORER_AGAIN'] = '1'
             os.execv(own, [own, os.path.abspath(__file__), *sys.argv[1:]])
         raise SystemExit('The clone\'s tools need pypng, which its tools/setup.sh installs into .venv: run that first. Nothing was changed.')
     on_signals(told_to_end)

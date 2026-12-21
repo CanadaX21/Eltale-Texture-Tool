@@ -253,6 +253,16 @@ try {
     for (const [p, bytes] of edits) { Deno.mkdirSync(OUT + '/folder_edits/' + p.slice(0, p.lastIndexOf('/') + 1), { recursive: true }); Deno.writeFileSync(OUT + '/folder_edits/' + p, Uint8Array.from(bytes)); }
     r = python([APPDIR + '/python/build_rom.py', OUT + '/folder_edits', '--rom', ROM_PATH, '--out', OUT + '/python3.z64']);
     check(r.ok && same(Deno.readFileSync(OUT + '/python3.z64'), Deno.readFileSync(OUT + '/python2.z64')), 'the edits folder, as it is, builds the same ROM with build_rom.py');
+    // Export into the folder: a file in export/ that differs from the game's is left as it is; the others are written
+    await b.js(`(async () => { let d = await navigator.storage.getDirectory(); for (const x of ${JSON.stringify(('export/' + row.path).split('/').slice(0, -1))}) d = await d.getDirectoryHandle(x, { create: true }); const w = await (await d.getFileHandle(${JSON.stringify(row.file)}, { create: true })).createWritable(); await w.write(new Uint8Array(${JSON.stringify([...otherPng])})); await w.close(); })()`);
+    await b.click('#tabs [data-tab=tex]');
+    await b.click('#exportAll');
+    check(await b.until(`document.querySelector('#status').textContent.startsWith('Wrote')`, 20000), 'Export all writes into the working folder: ' + (await b.text('#status')).slice(0, 150));
+    check(/^Wrote \d+ files .*1 file there differs/.test(await b.text('#status')) && await b.js(read('export/' + row.path)) === I.sha1(otherPng), 'and leaves a file there that differs from the game\u2019s as it is');
+    const another = houndFiles.find(f => f !== row.path);
+    // compared as pictures: Edge and Deno compress the same PNG differently
+    const there = await b.js(`(async () => { let d = await navigator.storage.getDirectory(); const parts = ${JSON.stringify(('export/' + another).split('/'))}, last = parts.pop(); for (const x of parts) d = await d.getDirectoryHandle(x); return [...new Uint8Array(await (await (await d.getFileHandle(last)).getFile()).arrayBuffer())]; })()`);
+    check(same((await I.readPng(Uint8Array.from(there))).samples, I.content(rom, I.records.find(t => t.path === another)).samples), 'the others are the game\u2019s files: ' + another);
 
     check(b.errors.length === 0, 'no errors on the page' + (b.errors.length ? ': ' + b.errors.slice(0, 3).join(' | ') : ''));
 } catch (e) {

@@ -53,10 +53,25 @@ def colour_commands(rom, start, size):
 
 
 def decompilation_commit(decomp):
+    """the clone's commit: from git, else read from .git itself (git refuses a clone another user owns); stops where neither tells"""
     try:
         return subprocess.run(['git', '-C', decomp, 'rev-parse', 'HEAD'], capture_output=True, text=True, check=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
-        return None
+        pass
+    g = os.path.join(decomp, '.git')
+    try:
+        head = open(os.path.join(g, 'HEAD'), encoding='utf-8').read().strip()
+        if not head.startswith('ref: '):
+            return head
+        ref = head[5:]
+        if os.path.isfile(os.path.join(g, *ref.split('/'))):
+            return open(os.path.join(g, *ref.split('/')), encoding='utf-8').read().strip()
+        for line in open(os.path.join(g, 'packed-refs'), encoding='utf-8'):
+            if line.rstrip().endswith(' ' + ref):
+                return line.split()[0]
+    except OSError:
+        pass
+    stop('the clone\'s commit can\'t be read (git refused, and %s does not say): the catalogue names the commit it was made from.' % g)
 
 
 def trim_index(cat, rom):
@@ -159,7 +174,8 @@ def main(argv=None):
         data = open(src, 'rb').read()
         rom = open(os.path.join(a.decomp, 'baserom.jp.z64'), 'rb').read()
     except OSError as e:
-        stop('cannot read %s (%s): build the decompilation first (its docs/BUILDING.md).' % (e.filename, e.strerror))
+        stop('cannot read %s (%s): build the decompilation first (its docs/BUILDING.md), then its catalogue: '
+             'ninja -f catalogue.ninja build/eltail.jp.catalogue.json.' % (e.filename, e.strerror))
     if hashlib.sha1(rom).hexdigest() != JP_SHA1:
         stop('baserom.jp.z64 is not the original Japanese ROM.')
     cat = json.loads(data)

@@ -1,6 +1,6 @@
 # Technical notes
 
-How Eltale Asset Explorer reads the game, and what it doesn't do yet. The [README](../README.md) is the place to start, and [DEVELOPING.md](DEVELOPING.md) says how the application is organized and checked. Function names in brackets are those of the [Eltale decompilation](https://github.com/CanadaX21/Eltale), version 1.0, where they name the game's code, and the application's own where they name its scripts (`fileAt`, `setCatalogue`); source file paths are the decompilation's. Other copies of the game's code may use other names. [Its guide to the source](https://github.com/CanadaX21/Eltale/blob/main/src/README.md) says what is where.
+How Eltale Asset Explorer reads the game, and what it doesn't do yet. The [README](../README.md) is the place to start, and [DEVELOPING.md](https://github.com/CanadaX21/Eltale-Asset-Explorer/blob/main/docs/DEVELOPING.md), in the repository, says how the application is organized and checked. Function names in brackets are those of the [Eltale decompilation](https://github.com/CanadaX21/Eltale), version 1.0, where they name the game's code, and the application's own where they name its scripts (`fileAt`, `setCatalogue`); source file paths are the decompilation's. Other copies of the game's code may use other names. [Its guide to the source](https://github.com/CanadaX21/Eltale/blob/main/src/README.md) says what is where.
 
 ## How it was checked
 
@@ -14,15 +14,15 @@ emulator. Those captures can't be published, so the checks that use them aren't 
 - **Maps:** in that frame all 62 static models match placements read from the ROM, and 143 floor heights match the game's. All 36 maps and 258 rooms run without an error, and every door leads to a room that exists. A whole frame through the viewer differs from the emulator's by a median of 6 of 255 per channel. It is close, not pixel-identical.
 - **Actors in rooms:** where Melrode's NPC stands, the median difference from that frame is 11 with the NPC drawn and 67 without. Other rooms were not compared.
 - **Fog:** with the frame's own fog values, pixels within 16 levels of the frame go from 65% to 75%. **Sky:** the record, palette and flag match the frame, but no captured frame shows open sky, so the picture itself has not been compared.
+- A ROM with a changed colour ran in the ares emulator with Brian's hair showing the new colour.
 
-The checks in [tests/](../tests/README.md) need only your ROM, and for the last three a clone of the decompilation:
+The checks in [tests/](https://github.com/CanadaX21/Eltale-Asset-Explorer/blob/main/tests/README.md) need your ROM; those against the decompilation also need a clone of it:
 
 - **Exports** (`test_models.js`, `test_gif.py`): all 217 models read back by a separate small glTF reader and compared with the game's math over 4,913 poses, worst vertex under 0.001 units; the GIF encoder read back by another decoder.
 - **The world** (`test_world.js`): all 67 monsters and 440 animations, the 8 bosses, and all 36 maps with their 258 rooms read and drawn without an error, every texture load resolved and every door leading to a room that exists; the story order of the maps and the monsters' areas held against the ROM.
 - **The files** (`test_images.py`): the page and the command-line version export the same 3,466 files with the same content and the same `manifest.csv`, byte for byte; the whole export built back gives the original ROM; edits of every format and kind, and what an earlier version left behind, give the same ROM, report and refusals from both; damaged and foreign catalogues are refused by both in the same words.
 - **The page** (`test_page.js`): in a real browser, open the ROM, the remembered ROM, the textures a model draws (the files the index gives it), save, Export all, Replace, refusals, colours, Build ROM (the command-line version's bytes and report), the Textures tab, Add a zip, a working folder (a stand-in for the folder dialog), and an earlier version's working folder and browser storage, refused or offered back unchanged.
-- **Against the decompilation:** every exported file has the content key of the decompilation's own file (its `tools/asset_patches.py`, `image_key`), and 336 edge-case images give the same texels, warnings and refusals as its `tools/image_converter.py`, in both front ends (recorded at release; `docs/DEVELOPING.md` says how). `test_decomp.py` puts edits of every format, colours and both together into a copy of a clone with `apply_to_decomp.py`, checks what the script must never do to a developer's files, and builds: the clone builds the application's ROM, byte for byte. `test_catalogue.py` makes `app/catalogue.js` again from the decompilation and finds it byte for byte the same.
-- A ROM with a changed colour ran in the ares emulator with Brian's hair showing the new colour.
+- **Against the decompilation:** every exported file has the content key of the decompilation's own file (its `tools/asset_patches.py`, `image_key`), and 56 edge-case images, each read in the six formats (336 cases), give the same texels, warnings and refusals as its `tools/image_converter.py`, in both front ends (`test_decomp_files.py`, and `test_images.py` after it). `test_decomp.py` puts edits of every format, colours and both together into a copy of a clone with `apply_to_decomp.py`, checks what the script must never do to a developer's files, and builds: the clone builds the application's ROM, byte for byte. `test_catalogue.py` makes `app/catalogue.js` again from the decompilation and finds it byte for byte the same.
 
 ## The format
 
@@ -137,7 +137,7 @@ ROM holds game data: keep it to yourself.
   entrances are named empty nodes. Trees face the camera in the game, so they keep the angle the viewer has when you export.
 - File units are game units x 0.1, so Brian is about 1.4 m in a tool that reads metres, and models and rooms still fit each other. Base colours, vertex colours and OBJ's `Kd` are converted to
   linear, which is what glTF and Blender expect; PNGs stay sRGB.
-- Materials: the texture, the game's constant colour as the base colour factor (the guide's "grey textures" problem), cut-out as MASK, blended as BLEND, everything else OPAQUE, and
+- Materials: the texture, the game's constant colour as the base colour factor (so that grey textures keep their colour), cut-out as MASK, blended as BLEND, everything else OPAQUE, and
   double-sided where the game does not cull. Tiles are saved at their wrap size with a clamped, repeated or mirrored sampler, so half-stored mirrored textures stay right.
 - OBJ has no bones, vertex colours or mirrored sampler. It is the current pose or room, mirrored tiles are doubled and their UVs halved, the constant colour goes to `Kd`, and `vt` is
   flipped for OBJ's bottom-left origin. Rooms lose their baked lighting. Clamped tiles will repeat in tools that always repeat.
@@ -157,8 +157,8 @@ palette image of depth 8 carrying all 16 or 256 colours of the palette the catal
 (`asset_patches.py`, `image_key`: size, depth, colour type, PLTE, tRNS and the pixel rows), not by the PNG's compressed bytes, so an unedited export copied into a clone is no
 edit there. The PNG writers of the page and of Python compress differently; their content is the same.
 
-**Read as the decompilation reads it.** `convert` follows `tools/image_converter.py` rule for rule: a PNG of any colour type at 8 bits; palette entries with their tRNS alpha;
-the tRNS key of a grey or RGB image; refused for 16-bit samples, an sBIT chunk below 8 bits, grey below 8 bits, an index past the palette, and for the 4-bit formats an odd width.
+**Read as the decompilation reads it.** For every PNG that follows the PNG standard, `convert` follows `tools/image_converter.py` rule for rule; a file that breaks the standard is refused by both front ends (`readPng`, `png_files.read`: the header first and once, valid lengths of palette, tRNS and sBIT before the image data, one run of image data whose zlib stream ends with its checksum and holds exactly the rows the header gives, an IEND, and a size no larger than 4096 x 4096), where the decompilation's reader might have read it another way. The rules: a PNG of any colour type at 8 bits; palette entries with their tRNS alpha;
+the tRNS key of a grey or RGB image; a palette image at any depth; refused for 16-bit samples, an sBIT chunk below 8 bits, grey below 8 bits, an index past the palette, and for the 4-bit formats an odd width.
 RGBA16 keeps the top 5 bits of each channel, and alpha from 128; IA4 the top 3 bits of the intensity, and alpha above 128; I4 the intensity divided by 17; I8 the intensity. The
 intensity is a grey pixel's value, or a coloured one's Rec. 709 luma (0.2126 R + 0.7152 G + 0.0722 B, summed in that order and rounded half to even, as Python's `round`). Every
 pixel is converted, transparent ones too. The warnings are the converter's: pixels partly transparent, in colour, or not opaque where the format stores no alpha.
@@ -231,7 +231,7 @@ down to the animation or the room.
 
 **Right tabs.** Info. Bones: the tree, click one to see its pivot, parent, display list and keys and to highlight it on the skeleton.
 Display lists, on a model: the list table, click one to draw only that list (the others still run, drawing nothing, for the state they leave).
-Objects, the same tab on a room: the actors and placed objects, click one to draw only it. Textures and Edits: see Textures above. All 217 textures of six models and rooms are found in the Texture Tool's manifest by ROM offset, with no palette
+Objects, the same tab on a room: the actors and placed objects, click one to draw only it. Textures and Edits: see Textures above. Each texture a model or room draws names the file that holds its bytes (`fileAt`); `test_page.js` holds Hell Hound's against the files the index gives it.
 disagreeing. The saved picture is the stored one, which can be smaller than the tile the game draws from it (24 x 16 stored, wrapped to 32 x 16).
 
 **Actors in rooms** (toggle, on by default): the NPCs and boss the game places, in their idle, in the game's actor lighting. Exports
@@ -239,13 +239,13 @@ of a room include them when they are on. Only the NPCs placed by a room's NPC re
 scenes can move them; the viewer doesn't play those.
 
 **Sky and Fog** (rooms): see Sky and fog above. **N64 depth** (rooms): on, each surface's own z compare, z update and decal offset as the game sets them; off, a plain depth buffer.
-MARO's screenshot shows a button of that name; what that one does is unknown, so this is an interpretation of it. **Transparent:** no background;
+**Transparent:** no background;
 Save PNG keeps it. **Background colour:** the colour box. **Forget saved ROM:** the page keeps a copy of the ROM in this browser's
 own storage so it can reopen it; the copy never leaves the computer, and this removes it.
 
 **Export GIF:** one loop of the animation at the game's rate and the chosen speed, at 320 x 240, 480 x 360 or 640 x 480, optionally
 transparent (GIF has one on-or-off level of transparency, so edges are hard). It keeps your camera; a picture narrower than the
-window still shows the window's width. One 256-colour palette for the whole loop. Models only, as MARO's button appears to be.
+window still shows the window's width. One 256-colour palette for the whole loop. Models only.
 
 ## Playing
 

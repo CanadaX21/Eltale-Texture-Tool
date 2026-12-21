@@ -8,11 +8,12 @@ are named and refused, and left as they are.
 
 **The decompilation's files**
 - Every texture and palette is exported as the file the decompilation keeps for it, at the same path under `assets/`
-  (`assets/actors/monsters/were_hare/tex_00.rgba16.png`), with the same content: the same size, kind of PNG, palette and pixels.
+  (`assets/actors/monsters/were_hare/tex_073.rgba16.png`), with the same content: the same size, kind of PNG, palette and pixels.
   An unedited export copied into a clone of the decompilation is no edit there.
 - An edited file is read by the decompilation's own rules (its `tools/image_converter.py`), so it gives the same bytes in both.
   Colours of a newly painted pixel round as there (each channel keeps its top 5 bits; grey is the Rec. 709 luma), and every
-  pixel counts, transparent ones too.
+  pixel counts, transparent ones too. A PNG that breaks the PNG standard (a damaged or misplaced chunk, image data cut short or
+  longer than its size) is refused by name, where the decompilation's reader might read it another way.
 - A file is found by its path. The names of version 1 and 2 (`tex_86F770_16x1_i4.png`) are gone, and with them the tool's own
   list of 3,308 files: the windows, second palettes, views and second formats that it exported as files of their own. The
   textures tab shows how a model draws a stored file, and says when it draws it another way.
@@ -26,6 +27,8 @@ are named and refused, and left as they are.
 - The working folder holds `edits/` (your changed files and `colours.json`: a folder the command-line version builds as it is),
   `export/`, `build/` and `for_the_decompilation/`. A working folder of version 1 or 2 isn't used, and what version 2 kept in
   the browser is offered back as it was.
+- An export never writes over your files. The command-line version exports only into a new or empty folder, or over an export
+  of its own with `--overwrite`; the page leaves a file in `export/` that differs from the game's as it is, and says so.
 
 **What a change affects, and your edits into the decompilation**
 - **Shared textures and colours.** The Textures tab shows what uses a texture or colour, from the decompilation's index of the
@@ -45,7 +48,7 @@ are named and refused, and left as they are.
 - Choosing a colour on a ROM you built no longer stops the whole build.
 - PNGs dropped anywhere on the page are added, also when the page is opened from your disk.
 - Choosing a working folder that already has another version of an edit no longer loses the browser's version: it goes into
-  `from_the_browser`.
+  a folder of its own, by date and time, under `from_the_browser`.
 - A colour file that can't be read is named and left as it is, and two files for the same texture are refused by name.
 
 **Changed**
@@ -55,10 +58,11 @@ are named and refused, and left as they are.
   **Add a zip**.
 - The command-line version needs Python 3 alone: Pillow is no longer used. Its scripts are `export_images.py` and
   `build_rom.py`.
+- The page keeps only the original ROM in your browser's storage: a ROM you built opens with its catalogue each time.
 - The bundled catalogue is the one of the decompilation's version 1.0, and only catalogues of version 1.0 or later (schema 3,
   with the index) are read.
 - The repository now holds what a developer needs: the checks, the generator of the catalogue, and a guide
-  ([docs/DEVELOPING.md](docs/DEVELOPING.md)).
+  ([docs/DEVELOPING.md](https://github.com/CanadaX21/Eltale-Asset-Explorer/blob/main/docs/DEVELOPING.md)).
 
 ## Before 3.0.0: the Eltale Texture Tool
 

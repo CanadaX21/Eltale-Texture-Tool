@@ -1,5 +1,5 @@
 """The game's textures and palettes as files, and edited files back into a new copy of the ROM: the page's app/images.js and app/colours.js in Python,
-with the same rules and the same words (tests/test_parity.py compares them).
+with the same rules and the same words (tests/test_images.py compares them).
 
 Every file is one of the decompilation's: a texture or palette that it keeps as an image, at the same path under assets/ and with the same content (size,
 bit depth, colour type, palette and pixels) as its ./configure writes. An edited file is read back by the rules of the decompilation's
@@ -446,7 +446,8 @@ def manifest(opened):
 
 # ---------------------------------------------------------------- colours (the page's app/colours.js)
 def is_colour(c):
-    return isinstance(c, list) and len(c) == 3 and all(type(v) is int and 0 <= v <= 255 for v in c)
+    """three whole numbers from 0 to 255; 16.0 is 16, as in the page, whose JSON has one kind of number"""
+    return isinstance(c, list) and len(c) == 3 and all(type(v) in (int, float) and v == int(v) and 0 <= v <= 255 for v in c)
 
 
 class Colours:
@@ -491,13 +492,13 @@ class Colours:
             return colours, ['%s doesn\u2019t hold a list of colours. Correct it or take it out of the folder' % COLOURS_FILE]
         if raw.get('unreadable'):
             return colours, ['%s can\u2019t be read (%s). Correct it or take it out of the folder' % (COLOURS_FILE, raw['unreadable'])]
-        if raw.get('format') != COLOURS_FORMAT or not isinstance(raw.get('colours'), dict):
+        if type(raw.get('format')) not in (int, float) or raw.get('format') != COLOURS_FORMAT or not isinstance(raw.get('colours'), dict):
             return colours, ['%s: its form (%s) is not one this version reads. Take it out of the folder' % (COLOURS_FILE, json.dumps(raw.get('format')))]
         for k, c in raw['colours'].items():
             if not KEY.fullmatch(k) or not isinstance(c, dict) or not is_colour(c.get('was')) or not is_colour(c.get('to')):
                 refused.append('%s: %s needs the colour it was and the colour it is to become, each three numbers from 0 to 255' % (COLOURS_FILE, k))
             else:
-                colours[k] = (list(c['was']), list(c['to']))
+                colours[k] = ([int(v) for v in c['was']], [int(v) for v in c['to']])
         return colours, refused
 
     def plan(self, colours):
@@ -520,12 +521,13 @@ class Colours:
 
 
 def read_colours(path):
-    """colours.json as JSON, None where there is none, {'unreadable': why} where it can't be read"""
+    """colours.json as JSON, None where there is none or it is empty, {'unreadable': why} where it can't be read: as the page reads it"""
     if not os.path.exists(path):
         return None
     try:
-        with open(path, encoding='utf-8') as f:
-            return json.load(f)
+        with open(path, encoding='utf-8-sig') as f:
+            text = f.read()
+        return json.loads(text) if text.strip() else None
     except (OSError, ValueError) as e:
         return dict(unreadable=str(getattr(e, 'strerror', None) or e))
 
@@ -553,7 +555,7 @@ class Importer:
                 self.by_art.setdefault(self.art_key(t), []).append(t)
 
     def art_key(self, t):
-        return '%s|%s|%d|%d' % (hashlib.sha1(texels_of(self.src, t)).hexdigest(), t['conv'], t['w'], t['h'])
+        return '%s|%s|%d|%d|%s' % (hashlib.sha1(texels_of(self.src, t)).hexdigest(), t['conv'], t['w'], t['h'], t['palette'])
 
     def find(self, path):
         """the file a path is: one whose path ends with a catalogued one, from assets/ or from the folder under it"""
@@ -648,6 +650,9 @@ class Importer:
                 changes, pixels, notes, by_colour = self.encode(t, read_png(data))
             except Refused as e:
                 refused.append('%s: %s' % (path, e))
+                continue
+            except Exception as e:
+                refused.append('%s: could not be read (%s)' % (path, e))
                 continue
             if not changes:
                 continue

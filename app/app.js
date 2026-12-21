@@ -76,9 +76,9 @@
         mod.importers = {};
         selRow = null; texFolder = null; replaceFor = null;      // a texture picked in another ROM is not this ROM's
         resetTextures();
-        // The models and maps read the game's records from the open ROM's own catalogue (schema 3): the page's for the original ROM,
-        // the one a decomp build wrote for its ROM. A catalogue without records (schema 2), or whose records do not hold this ROM's
-        // bytes, leaves the Textures tab only: no address of the original ROM stands in for them.
+        // The models and maps read the game's records from the open ROM's own catalogue: the page's for the original ROM, the one a
+        // decompilation build wrote for its ROM. One whose records do not hold this ROM's bytes leaves the Textures tab only: no address
+        // of the original ROM stands in for them.
         let noRecords = '';
         try {
             C.setCatalogue(loadedCatalogue || globalThis.ELTALE_CATALOGUE);
@@ -109,7 +109,7 @@
         rsp.useLighting = $('tLight').classList.contains('on');
         $('romName').textContent = name + (modified ? ' (built from the decompilation, read with its catalogue' + (left ? '; ' + left + ' textures not available in this build' : '') + ')' : '');
         $('romName').title = modified && left ? used.unavailable.map(([f, why]) => f + ': ' + why).join('\n') : '';
-        if (!keepOut) rememberRom(data, name);
+        if (!keepOut && hash === C.JP_SHA1) rememberRom(data, name);      // only the original: a built ROM opens only with its catalogue
         $('open').classList.add('hidden');
         buildModels();
         buildBosses();
@@ -1092,12 +1092,23 @@
         say('Replaced ' + row.path.slice('assets/'.length));
     }
 
+    /** Whether two PNGs hold the same picture (the same content, however they were compressed). */
+    async function samePicture(a, b) {
+        if (a.length === b.length && a.every((v, i) => v === b[i])) return true;
+        try {
+            const x = await TT.readPng(a), y = await TT.readPng(b);
+            const eq = (p, q) => (!p && !q) || (p && q && p.length === q.length && p.every((v, i) => v === q[i]));
+            return x.w === y.w && x.h === y.h && x.type === y.type && x.depth === y.depth && eq(x.plte, y.plte) && eq(x.trns, y.trns) && eq(x.samples, y.samples);
+        } catch (e) { return false; }
+    }
     /** The file of the game that an edit in the working folder is, or null (the Edits tab lists why). */
     const fileOf = f => { try { return importer().find(f.path); } catch (e) { return null; } };
+    /** Takes out the file that Replace keeps for this texture, at its own path; another file of the folder that is the same texture stays, and is named. */
     async function undoReplace(row) {
-        for (const f of mod.files) if (fileOf(f) === row) await work.remove(f.path);
+        const own = mod.files.find(f => f.path === row.path), others = mod.files.filter(f => f !== own && fileOf(f) === row);
+        if (own) await work.remove(own.path);
         await refreshEdits();
-        say('Back to the original: ' + row.path.slice('assets/'.length));
+        say(others.length ? `Took out ${row.path.slice('assets/'.length)}; ${others.map(f => f.path).join(', ')} in your folder is the same texture and was left as it is.` : 'Back to the original: ' + row.path.slice('assets/'.length));
     }
 
     /** Read the working folder, work out the ROM it makes, and show it. */
@@ -1227,11 +1238,15 @@
         if (whole) files.push(...await TT.exportAll(origRom, async (i, n) => { say('Exporting ' + i + ' of ' + n + '…'); await new Promise(r => setTimeout(r, 0)); }));
         else for (const t of rows) files.push([t.path, await TT.filePng(origRom, t)]);
         if (work.dir) {
+            // a file already in export/ that differs from the game's may be someone's edit: it is left as it is
+            let kept = 0, wrote = 0;
             for (let i = 0; i < files.length; i++) {
-                await work.writeOut('export/' + files[i][0], files[i][1]);
+                const [path, bytes] = files[i], there = await work.readOut('export/' + path);
+                if (there && !(await samePicture(there, bytes))) kept++;
+                else { await work.writeOut('export/' + path, bytes); wrote++; }
                 if (i % 40 === 0) say('Writing ' + i + ' of ' + files.length + '…');
             }
-            say('Wrote ' + files.length + ' files to ' + work.label + '/export');
+            say('Wrote ' + wrote + ' files to ' + work.label + '/export' + (kept ? '. ' + (kept > 1 ? kept + ' files there differ' : '1 file there differs') + ' from the game\u2019s and ' + (kept > 1 ? 'were' : 'was') + ' left as ' + (kept > 1 ? 'they are' : 'it is') + ': changes belong in edits, through Replace or Add a folder' : ''));
         } else {
             save(ModelExport.makeZip(files), folderName + '.zip', 'application/zip');
             say('Saved ' + folderName + '.zip (' + files.length + ' files)');
@@ -1754,7 +1769,7 @@
 
     // ---- remembering the ROM: a copy in this browser's own storage, so it opens by itself next time. It never leaves this computer.
     const ROM_KEY = 'rom';
-    const openDb = () => ToolStore.open();
+    const openDb = () => ExplorerStore.open();
     async function rememberRom(data, name) {
         try {
             const db = await openDb(), tx = db.transaction('settings', 'readwrite');

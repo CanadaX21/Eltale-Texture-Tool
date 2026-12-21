@@ -7,7 +7,7 @@ version, for anyone who prefers a terminal or drag and drop. From the same files
 included. They need Python 3 and nothing else.
 
 They export every texture and palette of the Japanese ROM of Eltale Monsters as the decompilation's files: each at its path
-under `assets/`, such as `assets/actors/monsters/were_hare/tex_00.rgba16.png`, with the content the decompilation writes. You
+under `assets/`, such as `assets/actors/monsters/were_hare/tex_073.rgba16.png`, with the content the decompilation writes. You
 edit the files you want to change, and the scripts put them back into a new copy of the ROM that you can play.
 
 They work on the **original Japanese ROM**, and on a ROM you built yourself from the
@@ -37,13 +37,15 @@ No game data comes with this application. You need your own legally obtained cop
 
 1. **Drag your ROM onto `Drop ROM here to export.bat`.** The files appear in a folder called `eltale_export`, next to the ROM.
 2. **Copy the files you want to change into a folder of your own,** such as `my_mod`, next to the ROM, keeping their folders
-   from `assets/` down, and edit them there. Keep the same width and height.
+   from `assets/` down (`my_mod/assets/actors/monsters/were_hare/tex_073.rgba16.png`), and edit them there. Keep the same width
+   and height. You can also copy the whole export and edit inside the copy: files you didn't change, change nothing.
 3. **Drag your folder onto `Drop folder here to build.bat`.** You get `my_mod.z64` next to the folder, ready to play.
 
 To make more changes, edit your folder and drag it on again. The ROM from step 1 is remembered. If it can't be found there,
 the build looks next to your folder, then asks you for it. It always checks that it's the right ROM.
 
 A file path containing `&` can stop drag and drop working. If that happens, rename the folder or use the commands below.
+Drag and drop works with the original ROM only; for a ROM you built from the decompilation, use the commands with `--catalogue`.
 
 ## Using the commands
 
@@ -59,12 +61,14 @@ python path/to/python/export_images.py "my rom.z64"
 This writes `eltale_export/`: every texture and palette at its path from `assets/` down, and `manifest.csv`, which lists each
 file with its identity in the decompilation, its format, its size, its palette, its place in the ROM and what uses it. It
 refuses to write into a folder that already holds an export, because your changes there would be lost: choose another `--out`,
-or add `--overwrite`. A folder holding an export of the Texture Tool (version 1 or 2) is never written into.
+or add `--overwrite`. A folder that holds other files, or an export of the Texture Tool (version 1 or 2), is never written into:
+export into a new or empty folder.
 
 **2. Edit**
 
-Copy the files you want to change into a folder of your own, keeping their folders from `assets/` down, and edit them there.
-Their folders say which texture a file is: many files share a name.
+Copy the files you want to change into a folder of your own, keeping their folders from `assets/` down, and edit them there:
+`my_mod/assets/actors/monsters/were_hare/tex_073.rgba16.png`, for example. Their folders say which texture a file is: many files
+share a name.
 
 **3. Build**
 
@@ -78,8 +82,9 @@ This writes `my_mod.z64` and a report beside it, `my_mod.z64.report.txt`. Every 
 ## Your folder is your mod
 
 A folder of edits holds the files you changed, at their paths from `assets/` down, and the `colours.json` that the page writes
-when you change a colour (the command-line version reads it, but doesn't make it). The page's working folder keeps exactly
-such a folder, `edits/`: you can build it here as it is.
+when you change a colour (the command-line version reads it, but doesn't make it; every `colours.json` in the folder counts, as
+when you give the folder to the page). The page's working folder keeps exactly such a folder, `edits/`: you can build it here as
+it is.
 
 - `--strict`: refuse an image with a colour that isn't in its palette, instead of moving it to the nearest palette colour.
 - `--all-copies`: also write the change to identical copies of the picture elsewhere in the ROM.
@@ -119,14 +124,16 @@ The files then have your build's paths, and are read where your build put them. 
 ## Sharing your mod
 
 Please don't share the modified ROM. Share your folder of edits instead: anyone with the same original ROM can build exactly the
-same result from it.
+same result from it. Its PNGs are the game's art with your changes: share them only with people who own the game.
 
 ## If something goes wrong
 
 | Message | What to do |
 |---|---|
 | `not the original Japanese ROM` | Your dump differs from the one above: compare its hashes |
-| `already holds an export` | Choose another `--out`, or add `--overwrite` if you made no changes inside the export |
+| `already holds an export` | Choose another `--out`, or add `--overwrite` if you made no changes inside the export. With drag and drop, rename or delete `eltale_export` |
+| `already holds files that aren't an export` | Export into a new or empty folder |
+| `holds an export of Texture Tool 1 or 2` | Export into another folder; the old one stays as it is |
 | `must stay ...` | That PNG changed size. Give it back its original width and height |
 | `no texture or palette of the game has this path` | The file lost its folders. Keep its path from `assets/` down |
 | `named the way Texture Tool 1 and 2 named textures` | The file comes from an earlier version. Export again and make your change on the new file |

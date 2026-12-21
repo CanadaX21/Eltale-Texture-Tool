@@ -9,7 +9,9 @@ It goes on only when every check holds, and otherwise names what is wrong and wr
   added to it on purpose);
 - no ROM, PNG or ZIP is among them.
 Then it writes dist/Eltale-Asset-Explorer-<version>.zip: the files below under one folder, "Eltale Asset Explorer", in a fixed
-order with the commit's time, so that the same commit gives the same ZIP. It prints its size and SHA-256. Standard library only.
+order with the commit's time, so that on one machine the same commit gives the same ZIP. Another Python's zlib may compress the same
+files differently, so it also prints a digest of the files themselves (their names and contents), which is the same everywhere for
+the same commit, beside the ZIP's size and SHA-256. Standard library only.
 """
 import argparse, datetime, hashlib, os, re, subprocess, sys, zipfile
 
@@ -19,7 +21,7 @@ TOP = 'Eltale Asset Explorer'
 APP = ['catalogue.js', 'index.js', 'colours.js', 'images.js', 'decomp_edits.js', 'workspace.js', 'model_core.js', 'model_export.js', 'renderer.js', 'app.js']
 PYTHON = ['images.py', 'game_index.py', 'png_files.py', 'export_images.py', 'build_rom.py', 'apply_to_decomp.py', 'n64crc.py', 'drop_helper.py', 'README.md',
           'Drop ROM here to export.bat', 'Drop folder here to build.bat']
-FILES = (['Eltale Asset Explorer.html', 'README.md', 'CHANGELOG.md', 'LICENSE', 'docs/TECHNICAL.md', 'docs/DEVELOPING.md']
+FILES = (['Eltale Asset Explorer.html', 'README.md', 'CHANGELOG.md', 'LICENSE', 'docs/TECHNICAL.md']
          + ['app/' + f for f in APP] + ['python/' + f for f in PYTHON])
 NEVER = re.compile(r'\.(z64|v64|n64|png|zip|bps)$', re.I)
 
@@ -73,11 +75,16 @@ def main(argv=None):
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for f in sorted(FILES):
             info = zipfile.ZipInfo('%s/%s' % (TOP, f), date_time=when)
-            info.compress_type, info.external_attr = zipfile.ZIP_DEFLATED, 0o644 << 16
+            info.compress_type, info.external_attr, info.create_system = zipfile.ZIP_DEFLATED, 0o644 << 16, 3
             with open(os.path.join(REPO, f), 'rb') as h:
                 z.writestr(info, h.read())
     data = open(path, 'rb').read()
-    print('%s: %d files, %d bytes, SHA-256 %s, from commit %s' % (path, len(FILES), len(data), hashlib.sha256(data).hexdigest(), git('rev-parse', '--short', 'HEAD').strip()))
+    content = hashlib.sha256()
+    for f in sorted(FILES):
+        body = open(os.path.join(REPO, f), 'rb').read()
+        content.update(('%s %d\n' % (f, len(body))).encode('utf-8') + body)
+    print('%s: %d files, %d bytes, SHA-256 %s; files digest %s; from commit %s' % (path, len(FILES), len(data), hashlib.sha256(data).hexdigest(),
+                                                                                content.hexdigest(), git('rev-parse', '--short', 'HEAD').strip()))
 
 
 if __name__ == '__main__':

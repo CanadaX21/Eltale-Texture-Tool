@@ -39,7 +39,7 @@
     const exists = async (d, name, kind) => { try { await (kind === 'directory' ? d.getDirectoryHandle(name) : d.getFileHandle(name)); return true; } catch (e) { return false; } };
 
     class Workspace {
-        constructor() { this.dir = null; this.waiting = null; this.usable = true; }
+        constructor() { this.dir = null; this.waiting = null; }
         get canChoose() { return typeof root.showDirectoryPicker === 'function'; }
         get label() { return this.dir ? this.dir.name || 'working folder' : this.waiting ? this.waiting.name : ''; }
 
@@ -50,7 +50,7 @@
                 if (!h) return;
                 if (await h.queryPermission({ mode: 'readwrite' }) === 'granted') this.dir = h;
                 else this.waiting = h;
-            } catch (e) { this.usable = false; }
+            } catch (e) { /* no storage in this browser: nothing to come back to */ }
         }
         async reconnect() {
             if (!this.waiting) return false;
@@ -94,10 +94,12 @@
             if (!kept.length) return;
             const there = new Map((await this.list()).map(f => [f.path, f.bytes]));
             this.aside = [];
+            // each move into a folder of its own, so that one set aside earlier is never written over
+            const when = new Date().toISOString().replace(/[-:]/g, '').replace('T', '_').slice(0, 15);
             for (const f of kept) {
                 const b = there.get(f.path);
                 if (!b) await this.writeOut(EDITS + '/' + f.path, f.bytes);
-                else if (b.length !== f.bytes.length || b.some((v, i) => v !== f.bytes[i])) { await this.writeOut('from_the_browser/' + f.path, f.bytes); this.aside.push(f.path); }
+                else if (b.length !== f.bytes.length || b.some((v, i) => v !== f.bytes[i])) { await this.writeOut('from_the_browser/' + when + '/' + f.path, f.bytes); this.aside.push(f.path); }
                 await act('edits', 'readwrite', s => s.delete(f.path));        // only once it is in the folder
             }
         }
@@ -112,7 +114,7 @@
                         c.onerror = () => no(c.error);
                     });
                 } finally { db.close(); }
-            } catch (e) { this.usable = false; return this.memory ? [...this.memory.values()] : []; }
+            } catch (e) { return this.memory ? [...this.memory.values()] : []; }
         }
 
         /** The changed files: [{ path from edits/ (assets/...), bytes, stamp }]. */
@@ -139,7 +141,7 @@
             if (this.dir) return this.writeOut(EDITS + '/' + path, bytes);
             const copy = bytes.slice();
             try { await act('edits', 'readwrite', s => s.put(copy, path)); }
-            catch (e) { this.usable = false; (this.memory = this.memory || new Map()).set(path, { path, bytes: copy, stamp: copy.length }); }
+            catch (e) { (this.memory = this.memory || new Map()).set(path, { path, bytes: copy, stamp: copy.length }); }
         }
         async remove(path) {
             if (!this.dir) {
@@ -168,6 +170,15 @@
             if (this.dir) return this.writeOut(EDITS + '/' + COLOURS, new TextEncoder().encode(JSON.stringify(c, null, 1)));
             this.memoryColours = c;
             try { await act('settings', 'readwrite', s => s.put(c, 'colours')); } catch (e) { /* kept in memory */ }
+        }
+        /** A file under the chosen folder, or null where there is none. */
+        async readOut(path) {
+            try {
+                let d = this.dir;
+                const parts = path.split('/'), last = parts.pop();
+                for (const p of parts) d = await d.getDirectoryHandle(p);
+                return new Uint8Array(await (await (await d.getFileHandle(last)).getFile()).arrayBuffer());
+            } catch (e) { return null; }
         }
         /** A file anywhere under the chosen folder. */
         async writeOut(path, bytes) {
@@ -204,5 +215,5 @@
         }
     }
     root.Workspace = Workspace;
-    root.ToolStore = { open: () => open() };
+    root.ExplorerStore = { open: () => open() };
 })(globalThis);

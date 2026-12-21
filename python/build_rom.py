@@ -2,7 +2,8 @@
 
     python build_rom.py FOLDER --rom ROM [--out NEW_ROM] [--strict] [--all-copies] [--catalogue CATALOGUE]
 
-FOLDER holds files of an export, edited, at their paths from assets/ down, and the colours.json the page writes, if any. Every run starts from ROM, so
+FOLDER holds files of an export, edited, at their paths from assets/ down, and the colours.json the page writes, if any (every colours.json in
+FOLDER counts, as when the page is given the folder). Every run starts from ROM, so
 FOLDER is the whole change and running it again gives the same ROM. It writes NEW_ROM and a report beside it (NEW_ROM.report.txt). The rules:
 - A file is found by its path: it must end with a texture's or palette's path in the decompilation, as the export wrote it. A name alone is not enough.
 - Its width and height stay as exported. A file is read as the decompilation's tools/image_converter.py reads it, so it gives the same bytes there.
@@ -34,6 +35,21 @@ def folder_files(folder):
     return out
 
 
+def colours_of(folder, files):
+    """the colour changes of every colours.json in the folder, as the page takes them from a folder or zip it is given: each one in the
+    importer's order, a later one's colour counting where two name the same; a file that can't be read, or isn't of this form, as it is,
+    so that the build refuses it by name. None where there is none"""
+    found = sorted((p for p, _ in files if p.rpartition('/')[2] == IM.COLOURS_FILE), key=lambda p: (p.rpartition('/')[0], p))
+    merged = None
+    for p in found:
+        raw = IM.read_colours(os.path.join(folder, *p.split('/')))
+        if (not isinstance(raw, dict) or raw.get('unreadable') or type(raw.get('format')) not in (int, float) or raw.get('format') != IM.COLOURS_FORMAT
+                or not isinstance(raw.get('colours'), dict)):
+            return raw
+        merged = dict(format=IM.COLOURS_FORMAT, colours={**(merged or {}).get('colours', {}), **raw['colours']})
+    return merged
+
+
 def build(rom, folder, catalogue=None, strict=False, all_copies=False):
     """(new ROM, report lines, the opened ROM); raises SystemExit with what is wrong"""
     try:
@@ -42,7 +58,7 @@ def build(rom, folder, catalogue=None, strict=False, all_copies=False):
         raise SystemExit('%s Nothing was written.' % e)
     files = folder_files(folder)
     try:
-        new, lines = IM.Importer(opened, strict, all_copies).run(files, IM.read_colours(os.path.join(folder, IM.COLOURS_FILE)))
+        new, lines = IM.Importer(opened, strict, all_copies).run(files, colours_of(folder, files))
     except IM.Refused as e:
         refused = str(e).split('\n')
         raise SystemExit('Nothing was written. %d file(s) could not be used:\n  %s' % (len(refused), '\n  '.join(refused)))
