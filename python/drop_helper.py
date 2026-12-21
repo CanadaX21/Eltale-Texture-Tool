@@ -54,7 +54,7 @@ def find_rom(folder):
     for p in candidates(folder):
         if is_original(p):
             return p
-    print('I could not find your original Japanese ROM.')
+    print('Your original Japanese ROM was not found.')
     for _ in range(3):
         try:
             p = input('Drag your ROM into this window and press Enter: ').strip().strip('"')
@@ -71,7 +71,7 @@ def export(rom):
         raise SystemExit('That is a folder. Drop your ROM here. Edited folders go on "%s".' % BUILD_BAT)
     out = os.path.join(os.path.dirname(rom), 'exported_textures')
     if os.path.exists(os.path.join(out, 'manifest.csv')):
-        raise SystemExit('"%s" already holds an export, so I left it alone in case you edited anything inside it. Rename or delete that folder to export again. '
+        raise SystemExit('"%s" already holds an export, so it was left alone in case you edited anything inside it. Rename or delete that folder to export again. '
                          'Nothing was written.' % out)
     sys.argv = ['export_textures.py', rom, '--out', out]
     ET.main()

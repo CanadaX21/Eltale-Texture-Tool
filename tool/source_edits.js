@@ -49,12 +49,12 @@
 
     /** One picture of the source, whole, from a ROM's bytes: { format, width, height, texels } or { why } it cannot be one. */
     function pictureOf(a, file, rom) {
-        if (!file) return { why: `the source keeps it inside another file (${a.source && (a.source.piece || a.source.symbol) || a.id}), not as a picture of its own` };
+        if (!file) return { why: `the decompilation keeps it inside another file (${a.source && (a.source.piece || a.source.symbol) || a.id}), not as a picture file of its own` };
         const m = /\.([a-z]+\d+)\.png$/.exec(file.path), f = a.format, want = m && FORMATS[m[1]];
-        if (a.kind !== 'texture') return { why: 'these bytes are a palette of the source, and this tool changes no palette' };
-        if (!want || want[0] !== f.fmt || want[1] !== f.bits || !f.width || !f.height) return { why: `the source\u2019s ${file.path} is in a form this version does not write` };
+        if (a.kind !== 'texture') return { why: 'these bytes are a palette, and the tool doesn\u2019t change palettes' };
+        if (!want || want[0] !== f.fmt || want[1] !== f.bits || !f.width || !f.height) return { why: `the decompilation\u2019s ${file.path} is in a form this version of the tool doesn\u2019t write` };
         const size = hx(a.build.size), o = hx(a.build.rom);
-        if (f.row_bytes * f.height !== size || f.row_bytes !== (f.width * f.bits + 7) >> 3) return { why: `the source\u2019s ${file.path} holds more than its ${f.width} x ${f.height} picture` };
+        if (f.row_bytes * f.height !== size || f.row_bytes !== (f.width * f.bits + 7) >> 3) return { why: `the decompilation\u2019s ${file.path} holds more than its ${f.width} x ${f.height} picture` };
         return { format: m[1], width: f.width, height: f.height, row: f.row_bytes, texels: rom.subarray(o, o + size) };
     }
 
@@ -83,12 +83,12 @@
         const rest = new Set(reach.rest);
         for (const d of result.done) {
             const n = [...d.changes.keys()].filter(k => rest.has(k)).length;
-            if (n) left.push({ what: d.f, from: [d.f], bytes: n, why: 'these bytes belong to no picture of the source: it keeps them as bytes between two pictures' });
+            if (n) left.push({ what: d.f, from: [d.f], bytes: n, why: 'these bytes belong to no picture file of the decompilation: it keeps them as data between two pictures' });
         }
         // with every colour of the list, in order: a number alone could meet another command of the same colour in a list that somebody changed
         // a list that the source keeps as raw words has no colour written in it to change
         const words = result.colours.filter(c => EltaleIndex.RAW_LIST.test(c.list.path));
-        for (const c of words) left.push({ what: `colour ${c.n + 1} of ${c.list.path}`, from: ['tints.json'], bytes: 3, why: 'the source keeps this list as bare words: change it there by hand' });
+        for (const c of words) left.push({ what: `colour ${c.n + 1} of ${c.list.path}`, from: ['tints.json'], bytes: 3, why: 'the decompilation stores this display list as raw numbers rather than as commands' });
         const colours = result.colours.filter(c => !words.includes(c)).map(c => ({ list: c.list.id, path: c.list.path, number: c.n, was: c.was.slice(), to: c.to.slice(), in_list: TT.colours.commands(c.list).map(o => TT.colours.at(o)) }));
         const edits = {
             what: WHAT, version: VERSION, tool,
@@ -102,16 +102,18 @@
     }
 
     function readme(e) {
-        const L = [`Edits for the source of Eltale Monsters (https://github.com/CanadaX21/Eltale), from the Eltale Texture Tool ${e.tool}.`, '',
-            `${e.pictures.length} picture(s) and ${e.colours.length} colour(s).`, '',
-            'To put them into your clone, keep this zip as it is and run, in the clone\u2019s folder:', '',
+        const L = [`Edits for the Eltale Monsters decompilation (https://github.com/CanadaX21/Eltale), saved by the Eltale Texture Tool ${e.tool}.`, '',
+            `${e.pictures.length} texture(s) and ${e.colours.length} colour(s).`, '',
+            'To put them into your clone of the decompilation, keep this zip as it is, and run this in the clone\u2019s folder:', '',
             '    python3 "<the Texture Tool\u2019s folder>/python/apply_to_source.py" "<this zip>"', '',
-            'It finds each file by its identity, checks all of them first and changes nothing if one holds other work of yours. Then it keeps each change with the',
-            'source\u2019s own tools/asset_patches.py. Add --check to see what it would do.', '',
-            'The pictures in assets/ are whole, in the source\u2019s form, so you can also look at them. They hold art of the original game: share them as you would an',
-            'edited texture, with people who have the game.', ''];
-        if (e.builds) L.push('A clone that held what your ROM held builds the same ROM as the tool, SHA-1 ' + e.builds + '.', '');
-        if (e.not_carried.length) { L.push('NOT CARRIED OVER:'); for (const n of e.not_carried) L.push(`- ${n.what} (${n.bytes} bytes${n.from.length && n.from[0] !== n.what ? ', from ' + n.from.join(', ') : ''}): ${n.why}`); L.push(''); }
+            'The script finds each file by its identity and checks all of them before it changes anything. If a file holds other work',
+            'of yours, it names the file and changes nothing at all. It then keeps each change with the decompilation\u2019s own',
+            'tools/asset_patches.py, so that ./configure puts it back every time. Add --check to see what it would do without',
+            'changing anything.', '',
+            'The pictures in assets/ are complete PNGs, in the form the decompilation stores them, so you can also open them. They',
+            'contain art from the original game: share them only as you would an edited texture, with people who own the game.', ''];
+        if (e.builds) L.push('If your clone held nothing but what your ROM held, it then builds the same ROM as the tool, SHA-1 ' + e.builds + '.', '');
+        if (e.not_carried.length) { L.push('NOT CARRIED OVER (make these changes in the source by hand):'); for (const n of e.not_carried) L.push(`- ${n.what} (${n.bytes} bytes${n.from.length && n.from[0] !== n.what ? ', from ' + n.from.join(', ') : ''}): ${n.why}`); L.push(''); }
         return L.join('\n');
     }
 

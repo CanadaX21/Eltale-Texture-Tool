@@ -108,7 +108,7 @@ def past_read_text(p, index):
     """one of them, in words"""
     over = index.files.get(p['asset'])
     who = [e for f in index.files.values() for r in f.get('read_past_by') or [] if r['symbol'] == p['symbol'] for e in index.owners(r['file'])]
-    return 'The game\'s list %s reads %d bytes past %s, and this build changed what lies there: the change shows in what that list draws%s.' % (
+    return 'The game\'s display list %s reads %d bytes past the end of %s, and your build changed what lies there: the change shows wherever that list draws%s.' % (
         p['symbol'], p['bytes'], over['path'][len('assets/'):] if over else p['asset'], ' (%s)' % GI.listed([index.label(e) for e in who]) if who else '')
 
 
@@ -221,7 +221,7 @@ def check_rom(cat, rom):
                                  'Open the ROM that build wrote.' % (both, first))
         if original_layout:
             raise CatalogueError('This ROM is not the original Japanese ROM (its SHA-1 is %s), and %s hold other bytes in it (first %s). A ROM this tool '
-                                 'built, or a patched ROM, is not a starting point: open the original, or a decomp build with the catalogue it wrote.'
+                                 'built, or a patched ROM, is not a starting point: open the original ROM, or a ROM built from the decompilation with the catalogue its build wrote.'
                                  % (sha, both, first))
         raise CatalogueError('This catalogue does not describe this ROM: %s are not where it says, or hold other bytes (first %s). '
                              'Open the ROM the same build wrote, or load the catalogue that build wrote.' % (both, first))
@@ -236,8 +236,8 @@ def check_rom(cat, rom):
                              '(%d differ in this ROM, first %s). Open the ROM that build wrote.' % (moved + changed, len(cat['assets']), len(bad), first))
     if original_layout:
         raise CatalogueError('This ROM is not the original Japanese ROM (its SHA-1 is %s), and %d of the %d catalogued assets hold other bytes in it '
-                             '(first %s). A ROM this tool built, or a patched ROM, is not a starting point: open the original, or a decomp build with the '
-                             'catalogue it wrote.' % (sha, len(bad), len(cat['assets']), first))
+                             '(first %s). A ROM this tool built, or a patched ROM, is not a starting point: open the original ROM, or a ROM built from the '
+                             'decompilation with the catalogue its build wrote.' % (sha, len(bad), len(cat['assets']), first))
     raise CatalogueError('This catalogue does not describe this ROM: %d of its %d assets are not where it says, or hold other bytes (first %s). '
                          'Open the ROM the same build wrote, or load the catalogue that build wrote.' % (len(bad), len(cat['assets']), first))
 
@@ -428,7 +428,7 @@ def load(rom, catalogue=None):
     cat = read_data(catalogue) if isinstance(catalogue, str) else (catalogue or shipped)
     known = check_catalogue(cat, shipped)
     if catalogue is None and hashlib.sha1(rom).hexdigest() != JP_SHA1:
-        raise CatalogueError('This is not the original Japanese ROM (its SHA-1 is %s). For a ROM a decomp build wrote, give the catalogue that build wrote '
+        raise CatalogueError('This is not the original Japanese ROM (its SHA-1 is %s). For a ROM you built from the decompilation, give the catalogue your build wrote '
                              '(build/eltail.jp.catalogue.json) with --catalogue. A ROM this tool built, or a patched ROM, is not a starting point.'
                              % hashlib.sha1(rom).hexdigest())
     build = check_rom(cat, rom)
@@ -443,7 +443,7 @@ def load(rom, catalogue=None):
     if build['original_layout'] and build['kind'] != 'original' and tool_bad and cat.get('trimmed'):
         raise CatalogueError('This ROM is not the original Japanese ROM (its SHA-1 is %s). The catalogue describes the original layout, and %d of the '
                              'textures the tool defines itself hold other bytes in this ROM (first %s). A ROM this tool built, or a patched ROM, is not a '
-                             'starting point: open the original, or a decomp build with the catalogue it wrote.' % (build['sha1'], len(tool_bad), tool_bad[0][0]))
+                             'starting point: open the original ROM, or a ROM built from the decompilation with the catalogue its build wrote.' % (build['sha1'], len(tool_bad), tool_bad[0][0]))
     return cat, build, records, unavailable, retired
 
 

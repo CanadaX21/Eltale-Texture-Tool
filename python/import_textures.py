@@ -54,10 +54,10 @@ class Importer:
 
     def record(self, name):
         if name.startswith('en_'):
-            raise Refused('it comes from another export (en_): this builds on the ROM it was given only, from its own export')
+            raise Refused('its name starts with en_: another tool exported it, and it builds only on the ROM that tool exported')
         k = tail_of(name)
         if not k:
-            raise Refused('its name does not end in _<ROM offset>_<W>x<H>_<format>.png, so it cannot be matched to the ROM')
+            raise Refused('its name does not end in _<ROM offset>_<W>x<H>_<format>.png, so the tool can\'t tell which texture it replaces')
         if k in self.retired:
             return self.retired[k]
         o, w, h, fmt, siz, pal = k
@@ -69,7 +69,7 @@ class Importer:
         if pal:
             rows = [t for t in rows if t['pal_key'] == int(pal, 16)]
         if len(rows) != 1:
-            raise Refused('it does not pick out one exported texture (palette variants: keep the _pal part of the name)')
+            raise Refused('it doesn\'t match exactly one exported texture: keep the _pal part of its name, which says which palette it is drawn with')
         return rows[0]
 
     def by_index(self, t, im):
@@ -129,7 +129,7 @@ class Importer:
                 cur = rom[at] << 8 | rom[at + 1]
                 if t.get('opaque'):
                     if b[3] < 128:
-                        info['erased in an opaque file: kept'] += 1
+                        info['erased pixels left as they were (the game draws this texture opaque)'] += 1
                         continue
                     alpha = cur & 1                             # shown opaque, as drawn: the stored bit stays
                 else:
@@ -151,9 +151,9 @@ class Importer:
                     same = [m for m, s in enumerate(slots) if s[3] == k[3]]
                     if not same:
                         same = list(range(len(slots)))
-                        info['no slot with the wanted transparency'] += 1
+                        info['pixels whose transparency no palette colour has'] += 1
                     n = min(same, key=lambda m: sum((slots[m][c] - k[c]) ** 2 for c in range(3)))
-                    info['snapped to the nearest palette colour'] += 1
+                    info['pixels moved to the nearest palette colour'] += 1
                 if siz == 8:
                     out[base + y * row + x] = n
                 else:
@@ -164,7 +164,7 @@ class Importer:
                 info['texels'] += 1
             else:                                               # I and IA: greyscale
                 if len({b[0], b[1], b[2]}) > 1:
-                    info['coloured pixels made grey'] += 1
+                    info['coloured pixels stored as their brightness'] += 1
                 g = (b[0] * 299 + b[1] * 587 + b[2] * 114) // 1000
                 if (fmt, siz) == ('I', 4):
                     nibble(y, x, (g + 8) // 17)
@@ -256,25 +256,25 @@ class Importer:
         return bytes(rom), self.report(done, writes, ignored, crc_changed)
 
     def report(self, done, writes, ignored, crc_changed):
-        out = ['%d file(s) changed, %d ROM byte(s) written; header checksum %s.' % (len(done), len(writes), 'recomputed' if crc_changed else 'unchanged'), '']
+        out = ['%d file(s) changed, %d ROM byte(s) written; the checksum in the ROM header %s.' % (len(done), len(writes), 'was updated' if crc_changed else 'did not need to change'), '']
         for f, t, changes, keys, info, others, shared in done:
-            out.append('%s  (ROM 0x%06X, %d texels, %d bytes)' % (f, t['rom'], info['texels'], len(changes)))
+            out.append('%s  (ROM 0x%06X, %d pixels, %d bytes)' % (f, t['rom'], info['texels'], len(changes)))
             for k in sorted(info):
                 if k != 'texels':
                     out.append('  %s: %d' % (k, info[k]))
             if t['pal_src'] == 'runtime':
-                out.append('  its palette is faded at run time, so these colours will shift through the day')
+                out.append('  the game fades its palette while it runs, so these colours shift through the day')
             elif t['pal_src'] == 'inherited':
-                out.append('  its palette was inferred, not read from its own list: check it in play')
+                out.append('  its palette was inferred, not read from its own display list: check its colours in the game')
             if t.get('retired'):
                 out.append('  an older name: read as that version exported it. %s New exports name it %s' % (t['retired'], t['replaced_by']))
             if shared:
-                out.append('  its bytes are shared with %s, which change too' % ', '.join(shared))
+                out.append('  it shares bytes with %s, so those change too' % ', '.join(shared))
             index = self.build['index']
             out += ['  ' + line for line in index.consequences(index.reach(keys), t['asset'])]
             if others:
-                out.append('  same art also at %s: %s' % (' '.join('0x%06X' % o for o in others),
-                                                          'written too (--all-copies)' if self.all_copies else 'left alone (use --all-copies to change them)'))
+                out.append('  the same picture is also stored at %s: %s' % (' '.join('0x%06X' % o for o in others),
+                                                          'changed there too (--all-copies)' if self.all_copies else 'left as it is there (use --all-copies to change it)'))
         if not done:
             out.append('No edited pixels found: the new ROM is identical to the original.')
         return out
@@ -283,11 +283,11 @@ class Importer:
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('folder', help='the folder holding the edited PNGs')
-    ap.add_argument('--rom', help='your original Japanese ROM (.z64, .v64 or .n64), or a ROM a decomp build wrote, with --catalogue')
+    ap.add_argument('--rom', help='your original Japanese ROM (.z64, .v64 or .n64), or a ROM you built from the decompilation (with --catalogue)')
     ap.add_argument('--out', default='my_mod.z64', help='the new ROM to write (default: my_mod.z64)')
-    ap.add_argument('--strict', action='store_true', help='stop instead of snapping a colour that is not in the palette')
-    ap.add_argument('--all-copies', action='store_true', help='also write the edit to identical art elsewhere in the ROM')
-    ap.add_argument('--catalogue', help='the catalogue a decomp build wrote, for the ROM that build wrote')
+    ap.add_argument('--strict', action='store_true', help='refuse a PNG with a colour that is not in its palette, instead of moving it to the nearest palette colour')
+    ap.add_argument('--all-copies', action='store_true', help='also write the edit to identical copies of the picture elsewhere in the ROM')
+    ap.add_argument('--catalogue', help='the catalogue your decompilation build wrote (build/eltail.jp.catalogue.json), for the ROM it built')
     a = ap.parse_args()
     if not a.rom:
         raise SystemExit('Give the path to your original Japanese ROM:  python import_textures.py my_folder --rom "my rom.z64" --out my_mod.z64')

@@ -98,7 +98,7 @@
     function pastReadText(p, index) {
         const over = index.file(p.asset), who = [];
         for (const f of index.files.values()) for (const r of f.read_past_by || []) if (r.symbol === p.symbol) who.push(...index.owners(r.file));
-        return `The game's list ${p.symbol} reads ${p.bytes} bytes past ${over ? over.path.slice('assets/'.length) : p.asset}, and this build changed what lies there: the change shows in what that list draws${who.length ? ` (${EltaleIndex.listed(who.map(EltaleIndex.label))})` : ''}.`;
+        return `The game's display list ${p.symbol} reads ${p.bytes} bytes past the end of ${over ? over.path.slice('assets/'.length) : p.asset}, and your build changed what lies there: the change shows wherever that list draws${who.length ? ` (${EltaleIndex.listed(who.map(EltaleIndex.label))})` : ''}.`;
     }
 
     /** The catalogue's index, as far as the tool reads it (texture_catalogue.check_index: the same checks, the same words). One written before the index has none. */
@@ -168,13 +168,13 @@
             const first = [...bad.map(a => `${a.id} at 0x${hx(a.build.rom).toString(16).toUpperCase()}`), ...ubad.map(u => `window bytes at 0x${hx(u.rom).toString(16).toUpperCase()}`)].slice(0, 3).join(', ');
             const both = `${bad.length} of its ${cat.assets.length} assets and ${ubad.length} of the ${spans.length} byte ranges its drawn windows read beyond them`;
             if (sha === JP_SHA1) throw new CatalogueError(`This is the original Japanese ROM, but the catalogue describes a modified build: ${both} differ in this ROM (first ${first}). Open the ROM that build wrote.`);
-            if (originalLayout) throw new CatalogueError(`This ROM is not the original Japanese ROM (its SHA-1 is ${sha}), and ${both} hold other bytes in it (first ${first}). A ROM this tool built, or a patched ROM, is not a starting point: open the original, or a decomp build with the catalogue it wrote.`);
+            if (originalLayout) throw new CatalogueError(`This ROM is not the original Japanese ROM (its SHA-1 is ${sha}), and ${both} hold other bytes in it (first ${first}). A ROM this tool built, or a patched ROM, is not a starting point: open the original ROM, or a ROM built from the decompilation with the catalogue its build wrote.`);
             throw new CatalogueError(`This catalogue does not describe this ROM: ${both} are not where it says, or hold other bytes (first ${first}). Open the ROM the same build wrote, or load the catalogue that build wrote.`);
         }
         if (!bad.length) return { kind: sha === JP_SHA1 ? 'original' : 'modified', moved, changed, assets: cat.assets.length, sha1: sha, original_layout: originalLayout };
         const first = bad.slice(0, 3).map(a => `${a.id} at 0x${hx(a.build.rom).toString(16).toUpperCase()}`).join(', ');
         if (sha === JP_SHA1) throw new CatalogueError(`This is the original Japanese ROM, but the catalogue describes a modified build: ${moved + changed} of its ${cat.assets.length} assets are moved or changed there (${bad.length} differ in this ROM, first ${first}). Open the ROM that build wrote.`);
-        if (originalLayout) throw new CatalogueError(`This ROM is not the original Japanese ROM (its SHA-1 is ${sha}), and ${bad.length} of the ${cat.assets.length} catalogued assets hold other bytes in it (first ${first}). A ROM this tool built, or a patched ROM, is not a starting point: open the original, or a decomp build with the catalogue it wrote.`);
+        if (originalLayout) throw new CatalogueError(`This ROM is not the original Japanese ROM (its SHA-1 is ${sha}), and ${bad.length} of the ${cat.assets.length} catalogued assets hold other bytes in it (first ${first}). A ROM this tool built, or a patched ROM, is not a starting point: open the original ROM, or a ROM built from the decompilation with the catalogue its build wrote.`);
         throw new CatalogueError(`This catalogue does not describe this ROM: ${bad.length} of its ${cat.assets.length} assets are not where it says, or hold other bytes (first ${first}). Open the ROM the same build wrote, or load the catalogue that build wrote.`);
     }
 
@@ -312,7 +312,7 @@
     function use(romBytes, catalogue = null) {
         const cat = catalogue || SHIPPED, sha = sha1(romBytes);
         const known = checkCatalogue(cat);
-        if (!catalogue && sha !== JP_SHA1) throw new CatalogueError(`This is not the original Japanese ROM (its SHA-1 is ${sha}). For a ROM a decomp build wrote, load the catalogue that build wrote (build/eltail.jp.catalogue.json). A ROM this tool built, or a patched ROM, is not a starting point.`);
+        if (!catalogue && sha !== JP_SHA1) throw new CatalogueError(`This is not the original Japanese ROM (its SHA-1 is ${sha}). For a ROM you built from the decompilation, open the catalogue your build wrote (build/eltail.jp.catalogue.json) first. A ROM this tool built, or a patched ROM, is not a starting point.`);
         const build = checkRom(cat, romBytes, sha);
         build.fingerprint = fingerprint(cat);
         build.schema = cat.schema;
@@ -322,7 +322,7 @@
         const toolBad = j.unavailable.filter(u => u[1].includes('not found unchanged at its original offset'));
         // only with the catalogue the tool ships: a decomp build's own catalogue may describe a build that changed bytes no asset holds
         if (build.original_layout && build.kind !== 'original' && toolBad.length && cat.trimmed)
-            throw new CatalogueError(`This ROM is not the original Japanese ROM (its SHA-1 is ${sha}). The catalogue describes the original layout, and ${toolBad.length} of the textures the tool defines itself hold other bytes in this ROM (first ${toolBad[0][0]}). A ROM this tool built, or a patched ROM, is not a starting point: open the original, or a decomp build with the catalogue it wrote.`);
+            throw new CatalogueError(`This ROM is not the original Japanese ROM (its SHA-1 is ${sha}). The catalogue describes the original layout, and ${toolBad.length} of the textures the tool defines itself hold other bytes in this ROM (first ${toolBad[0][0]}). A ROM this tool built, or a patched ROM, is not a starting point: open the original ROM, or a ROM built from the decompilation with the catalogue its build wrote.`);
         Object.assign(S, { cat, build, index, colours: new EltaleColours.Colours(romBytes, index, SHIPPED, sha === JP_SHA1), records: j.records, unavailable: j.unavailable, retired: j.retired, byRom: new Map() });
         for (const t of S.records) { if (!S.byRom.has(t.rom)) S.byRom.set(t.rom, []); S.byRom.get(t.rom).push(t); }
         return { build, unavailable: j.unavailable, warnings: build.warnings };
@@ -681,9 +681,9 @@
         artKey(t) { return `${md5(rawOf(this.src, t))}|${t.fmt}|${t.siz}|${t.w}|${t.h}`; }
 
         record(name) {
-            if (name.startsWith('en_')) throw new Refused('it comes from another export (en_): this builds on the ROM it was given only, from its own export');
+            if (name.startsWith('en_')) throw new Refused('its name starts with en_: another tool exported it, and it builds only on the ROM that tool exported');
             const k = tailOf(name);
-            if (!k) throw new Refused('its name does not end in _<ROM offset>_<W>x<H>_<format>.png, so it cannot be matched to the ROM');
+            if (!k) throw new Refused('its name does not end in _<ROM offset>_<W>x<H>_<format>.png, so the tool can\'t tell which texture it replaces');
             if (this.retired.has(k)) return this.retired.get(k);
             const [o, , , fmt, siz, pal] = k.split('|');
             let rows = this.byKey.get(`${o}|${fmt}|${siz}`);
@@ -692,7 +692,7 @@
                 throw new Refused(`no exported texture has this offset and format (0x${hex6(+o)}, ${fmt}${siz})`);
             }
             if (pal) rows = rows.filter(t => t.pal_key === parseInt(pal, 16));
-            if (rows.length !== 1) throw new Refused('it does not pick out one exported texture (palette variants: keep the _pal part of the name)');
+            if (rows.length !== 1) throw new Refused('it doesn\'t match exactly one exported texture: keep the _pal part of its name, which says which palette it is drawn with');
             return rows[0];
         }
 
@@ -747,7 +747,7 @@
                     const at = base + y * row + 2 * x, cur = rom[at] << 8 | rom[at + 1];
                     let alpha;
                     if (t.opaque) {
-                        if (b[3] < 128) { count('erased in an opaque file: kept'); continue; }
+                        if (b[3] < 128) { count('erased pixels left as they were (the game draws this texture opaque)'); continue; }
                         alpha = cur & 1;        // shown opaque, as drawn: the stored bit stays
                     } else alpha = b[3] >= 128 ? 1 : 0;
                     const k = key5(...b), v = k[0] << 11 | k[1] << 6 | k[2] << 1 | alpha;
@@ -757,16 +757,16 @@
                     if ((k[0] === ka[0] && k[1] === ka[1] && k[2] === ka[2] && k[3] === ka[3]) || (k[3] === 0 && ka[3] === 0)) continue;
                     let idx = slots.findIndex(s => s[0] === k[0] && s[1] === k[1] && s[2] === k[2] && s[3] === k[3]);
                     if (idx < 0) {
-                        if (this.strict) throw new Refused(`pixel (${x}, ${y}) uses a colour not in its palette (stop on new colours is ticked)`);
+                        if (this.strict) throw new Refused(`pixel (${x}, ${y}) uses a colour not in its palette (refuse colours not in the palette is ticked)`);
                         let pool = [];
                         slots.forEach((s, m) => { if (s[3] === k[3]) pool.push(m); });
-                        if (!pool.length) { pool = slots.map((_, m) => m); count('no slot with the wanted transparency'); }
+                        if (!pool.length) { pool = slots.map((_, m) => m); count('pixels whose transparency no palette colour has'); }
                         let best = Infinity;
                         for (const m of pool) {
                             const d = (slots[m][0] - k[0]) ** 2 + (slots[m][1] - k[1]) ** 2 + (slots[m][2] - k[2]) ** 2;
                             if (d < best) { best = d; idx = m; }
                         }
-                        count('snapped to the nearest palette colour');
+                        count('pixels moved to the nearest palette colour');
                     }
                     if (siz === 8) out.set(base + y * row + x, idx); else nibble(y, x, idx);
                     count('texels');
@@ -774,7 +774,7 @@
                     for (let c = 0; c < 4; c++) out.set(base + y * row + 4 * x + c, b[c]);
                     count('texels');
                 } else {
-                    if (b[0] !== b[1] || b[1] !== b[2]) count('coloured pixels made grey');
+                    if (b[0] !== b[1] || b[1] !== b[2]) count('coloured pixels stored as their brightness');
                     const g = Math.floor((b[0] * 299 + b[1] * 587 + b[2] * 114) / 1000);
                     const at = base + y * row;
                     if (fmt === 'I' && siz === 4) nibble(y, x, Math.floor((g + 8) / 17));
@@ -871,23 +871,23 @@
                 for (const c of colours.sort((a, b) => a.place - b.place)) {
                     lines.push(`colour ${c.n + 1} of ${S.colours.name(c.list)} (ROM 0x${hex6(c.place)}): ${c.was.join(', ')} -> ${c.to.join(', ')}`);
                     const o = S.index.owners(c.list.id);
-                    if (o.length > 1) lines.push(`  It is shared by ${o.length}: ${EltaleIndex.listed(o.map(EltaleIndex.label))}. All of them change.`);
+                    if (o.length > 1) lines.push(`  Used by ${o.length}: ${EltaleIndex.listed(o.map(EltaleIndex.label))}. The change shows on all of them.`);
                 }
             }
             return { rom, lines, done, colours, writes };
         }
 
         report(done, writes, crcChanged) {
-            const out = [`${done.length} file(s) changed, ${writes.size} ROM byte(s) written; header checksum ${crcChanged ? 'recomputed' : 'unchanged'}.`, ''];
+            const out = [`${done.length} file(s) changed, ${writes.size} ROM byte(s) written; the checksum in the ROM header ${crcChanged ? 'was updated' : 'did not need to change'}.`, ''];
             for (const { f, t, changes, keys, info, others, shared } of done) {
-                out.push(`${f}  (ROM 0x${hex6(t.rom)}, ${info.texels || 0} texels, ${changes.size} bytes)`);
+                out.push(`${f}  (ROM 0x${hex6(t.rom)}, ${info.texels || 0} pixels, ${changes.size} bytes)`);
                 for (const k of Object.keys(info).sort()) if (k !== 'texels') out.push(`  ${k}: ${info[k]}`);
-                if (t.pal_src === 'runtime') out.push('  its palette is faded at run time, so these colours will shift through the day');
-                else if (t.pal_src === 'inherited') out.push('  its palette was inferred, not read from its own list: check it in play');
+                if (t.pal_src === 'runtime') out.push('  the game fades its palette while it runs, so these colours shift through the day');
+                else if (t.pal_src === 'inherited') out.push('  its palette was inferred, not read from its own display list: check its colours in the game');
                 if (t.retired) out.push(`  an older name: read as that version exported it. ${t.retired} New exports name it ${t.replaced_by}`);
-                if (shared.length) out.push(`  its bytes are shared with ${shared.join(', ')}, which change too`);
+                if (shared.length) out.push(`  it shares bytes with ${shared.join(', ')}, so those change too`);
                 for (const line of S.index.consequences(S.index.reach(keys), t.asset).lines) out.push('  ' + line);
-                if (others.length) out.push(`  same art also at ${others.map(o => '0x' + hex6(o)).join(' ')}: ${this.allCopies ? 'written too (also change identical copies is ticked)' : 'left alone (tick also change identical copies to change them)'}`);
+                if (others.length) out.push(`  the same picture is also stored at ${others.map(o => '0x' + hex6(o)).join(' ')}: ${this.allCopies ? 'changed there too (also change identical copies is ticked)' : 'left as it is there (tick also change identical copies to change it)'}`);
             }
             if (!done.length) out.push('No edited pixels found: the new ROM is identical to the original.');
             return out;

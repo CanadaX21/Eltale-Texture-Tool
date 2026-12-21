@@ -48,9 +48,9 @@
         /** A key's command in this ROM: { list, n, place, now }; throws, saying why, where there is none. */
         place(key) {
             const m = KEY.exec(key), f = m && this.index.file(m[1]);
-            if (!m) throw new Error(`${key} names no colour`);
-            if (!this.lists.length) throw new Error('this build\u2019s catalogue has no index of the game, so its lists cannot be found: write it again with the decompilation\u2019s present source');
-            if (!f || !isList(f) || !f.build) throw new Error(`${m[1]} is no display list of this ROM`);
+            if (!m) throw new Error(`${key} doesn\u2019t name a colour`);
+            if (!this.lists.length) throw new Error('your build\u2019s catalogue has no index of the game, so the tool can\u2019t find its display lists: write the catalogue again with version 1.0 of the decompilation or later');
+            if (!f || !isList(f) || !f.build) throw new Error(`${m[1]} isn\u2019t a display list of this ROM`);
             const at = this.commands(f)[+m[2]];
             if (at === undefined) throw new Error(`${this.name(f)} has ${this.commands(f).length} colours in this ROM, not ${+m[2] + 1}`);
             return { list: f, n: +m[2], place: at, now: this.at(at) };
@@ -75,13 +75,13 @@
             const colours = new Map(), unread = new Map(), older = new Map(), refused = [], no = (k, v, text) => { unread.set(k, v); refused.push(text); };
             const shut = why => ({ colours, unread, older, old: false, refused: [why], locked: why });
             if (raw === undefined || raw === null) return { colours, unread, older, old: false, refused };
-            if (typeof raw !== 'object' || Array.isArray(raw)) return shut('tints.json is no list of colours. Correct it or take it out of the folder');
+            if (typeof raw !== 'object' || Array.isArray(raw)) return shut('tints.json doesn\u2019t hold a list of colours. Correct it or take it out of the folder');
             if (raw.unreadable) return shut(`tints.json can\u2019t be read (${raw.unreadable}). Correct it or take it out of the folder`);
             let entries = Object.entries(raw), old = entries.length > 0;
             if ('format' in raw) {
                 if (raw.format !== 2 || !raw.colours || typeof raw.colours !== 'object') return shut(`tints.json: its form (${raw.format}) is not one this version reads. Use the version that wrote it, or take it out of the folder`);
                 for (const [k, c] of Object.entries(raw.colours)) {
-                    if (!KEY.test(k) || !c || !isColour(c.was) || !isColour(c.to)) no(k, c, `tints.json: ${k} wants the colour it was and the colour it is to be, three numbers from 0 to 255 each`);
+                    if (!KEY.test(k) || !c || !isColour(c.was) || !isColour(c.to)) no(k, c, `tints.json: ${k} needs the colour it was and the colour it is to become, each three numbers from 0 to 255`);
                     else colours.set(k, { was: c.was.slice(), to: c.to.slice() });
                 }
                 entries = Object.entries(raw.unread || {});       // what another ROM had no place for: this one may
@@ -89,15 +89,15 @@
             }
             for (const [k, to] of entries) {
                 const o = OLD.test(k) ? parseInt(k, 16) : NaN, where = Number.isNaN(o) ? k : 'ROM 0x' + hex6(o);
-                if (Number.isNaN(o) || !isColour(to)) { no(k, to, `tints.json: ${where} wants a colour of three numbers from 0 to 255`); continue; }
+                if (Number.isNaN(o) || !isColour(to)) { no(k, to, `tints.json: ${where} needs a colour of three numbers from 0 to 255`); continue; }
                 const home = [...this.shipped.values()].find(f => isList(f) && f.original && o >= hx(f.original.rom) && o < hx(f.original.rom) + hx(f.original.size));
                 const f = home && this.index.file(home.id);
-                if (!home) { no(k, to, `tints.json: ${where} is not a colour command of any display list`); continue; }
+                if (!home) { no(k, to, `tints.json: ${where} isn\u2019t a colour command of any display list`); continue; }
                 if (!f || !f.build || !this.lists.length) { no(k, to, `tints.json: ${where}: this build\u2019s catalogue does not say where ${this.name(home)} is`); continue; }
                 const here = hx(f.build.rom) + o - hx(home.original.rom), n = this.commands(f).indexOf(here);
                 if (n < 0 || !(this.original || this.asOriginal(f))) {
-                    no(k, to, this.original ? `tints.json: ${where} is not a colour command`
-                        : `tints.json: ${where} names a place in the original ROM, and this build has changed the colours of ${this.name(f)}: take it out and choose the colour here`);
+                    no(k, to, this.original ? `tints.json: ${where} isn\u2019t a colour command`
+                        : `tints.json: ${where} names a place in the original ROM, and your build has changed the colours of ${this.name(f)}: take it out and choose the colour again here`);
                     continue;
                 }
                 // a colour chosen since, under the command's own name, counts; the earlier one is kept in the file and not used
@@ -124,7 +124,7 @@
                 let p;
                 try { p = this.place(key); } catch (e) { refused.push(`tints.json: ${key}: ${e.message}`); continue; }
                 if (same(p.now, to)) continue;         // this build has it already
-                if (!same(p.now, was)) { refused.push(`tints.json: colour ${p.n + 1} of ${this.name(p.list)} is ${p.now.join(', ')} in this ROM; the change was made from ${was.join(', ')}. Take it out and choose the colour here`); continue; }
+                if (!same(p.now, was)) { refused.push(`tints.json: colour ${p.n + 1} of ${this.name(p.list)} is ${p.now.join(', ')} in this ROM, but the change was made from ${was.join(', ')}. Take it out and choose the colour again here`); continue; }
                 writes.push({ key, list: p.list, n: p.n, place: p.place, was: p.now, to });
             }
             return { writes, refused };

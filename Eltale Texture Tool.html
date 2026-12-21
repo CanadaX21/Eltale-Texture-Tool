@@ -15,7 +15,7 @@ header b { font-size:14px; }
 #left { grid-area:left; border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; background:var(--panel); }
 #right { grid-area:right; border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0; background:var(--panel); }
 .tabs { display:flex; border-bottom:1px solid var(--line); }
-.tabs button { flex:1; border:0; border-radius:0; background:none; color:var(--dim); padding:7px 2px; font-size:12px; border-bottom:2px solid transparent; }
+.tabs button { flex:1 1 auto; border:0; border-radius:0; background:none; color:var(--dim); padding:7px 2px; font-size:12px; border-bottom:2px solid transparent; }
 .tabs button.on { color:var(--text); border-bottom-color:var(--accent); background:none; }
 .panel { display:none; flex:1; overflow:auto; padding:10px 12px; min-height:0; }
 .panel.on { display:block; }
@@ -149,42 +149,42 @@ body.bare #view { position:fixed; inset:0; }
 <header>
   <b>Eltale Texture Tool</b> <span id="version">2.5.0</span>
   <label class="file primary">Open ROM<input id="romInput" type="file" accept=".z64,.v64,.n64" hidden></label>
-  <label class="file" title="For a ROM a decomp build wrote: load the catalogue the same build wrote (build/eltail.jp.catalogue.json), then open that ROM. Its models, maps and textures are then read where that build put them.">Catalogue<input id="catInput" type="file" accept=".json,.js" hidden></label>
+  <label class="file" title="Only for a ROM you built from the decompilation. Choose the catalogue file your build wrote (build/eltail.jp.catalogue.json), then open the ROM the same build wrote: its textures, models and maps are then read where your build put them. The original ROM doesn't need one.">Open catalogue<input id="catInput" type="file" accept=".json,.js" hidden></label>
   <span id="catName"></span>
   <span id="romName"></span>
-  <button id="romWarn" hidden title="What this build's catalogue says about it"></button>
+  <button id="romWarn" hidden title="What the catalogue of this build says about it"></button>
   <button id="forget" hidden title="Remove the copy of your ROM this browser keeps so it can reopen it">Forget saved ROM</button>
-  <button id="buildTop" class="primary" disabled title="A new ROM with your replaced textures and colours">Build ROM</button>
+  <button id="buildTop" class="primary" disabled title="Build a new ROM with your replaced textures and changed colours. Your original ROM is never changed.">Build ROM</button>
   <button id="helpBtn" title="How this works" aria-label="Help">?</button>
 </header>
 <aside id="left">
   <div id="leftTabs" class="tabs"><button data-side="models" class="on">Models</button><button data-side="maps">Maps</button><button data-side="textures">Textures</button></div>
   <div class="section">
-    <div id="sourceRow"><h3><label for="source">Source</label></h3>
+    <div id="sourceRow"><h3><label for="source">Show</label></h3>
     <select id="source"><option value="brian">Brian</option><option value="monster">Monsters</option><option value="boss">Bosses</option><option value="npc">NPCs</option></select></div>
-    <input id="modelFilter" type="search" placeholder="Search everything by name or place" aria-label="Search by name or place">
+    <input id="modelFilter" type="search" placeholder="Search everything" aria-label="Search everything" title="Characters, monsters, bosses, maps and textures, by English or Japanese name, place, folder, file name or ROM offset">
   </div>
   <div id="models"></div>
   <div class="section" style="border-bottom:0;border-top:1px solid var(--line);padding-bottom:4px"><h3><span id="listTitle">Animations</span> <span id="animCount"></span></h3>
-    <input id="animFilter" type="search" placeholder="Filter" aria-label="Filter this list"></div>
+    <input id="animFilter" type="search" placeholder="Filter" aria-label="Filter this list" title="Show only the rows of this list that contain these letters"></div>
   <div id="anims"></div>
 </aside>
 <nav id="bar">
-  <button id="tLight" class="on">Lighting</button>
-  <button id="tFilter" class="on">Filtering</button>
-  <button id="tCull" class="on">Culling</button>
-  <button id="tN64" class="on" title="On: each surface's own z compare, z update and decal offset, as the game sets them. Off: a plain depth buffer.">N64 depth</button>
+  <button id="tLight" class="on" title="Light the models as the game does. Off: their textures and colours only">Lighting</button>
+  <button id="tFilter" class="on" title="Smooth the textures as the console does. Off: their pixels as they are stored">Filtering</button>
+  <button id="tCull" class="on" title="Hide the side of each triangle that the game hides, usually its back. Off: both sides drawn">Culling</button>
+  <button id="tN64" class="on" title="On: each surface is tested for depth the way the game sets it up (its own depth compare, depth update and decal offset). Off: one plain depth test for everything.">N64 depth</button>
   <button id="tSky" class="on" title="The sky the game draws behind this room, at midday">Sky</button>
-  <button id="tFog" title="The game's fog at midday, by distance from the camera. Fly close to see it: from far outside a room, everything is deep in fog">Fog</button>
+  <button id="tFog" title="The game's fog at midday, which thickens with the distance from the camera. Fly into the room to see it: from far outside, everything is deep in fog">Fog</button>
   <button id="tDoors" class="on" title="Show where each door leads, and where you arrive">Doors</button>
-  <button id="tActors" class="on" title="The NPCs and boss the game places in this room, in their idle">Actors</button>
-  <button id="tSkel">Skeleton</button>
-  <button id="tInPlace" title="Hold the root part's x and z still, as DrawModel's flag 1 does. The game does this for every monster.">In place</button>
-  <button id="frameBtn">Frame</button>
-  <button id="tTransparent" title="No background: Save PNG keeps it transparent">Transparent</button>
+  <button id="tActors" class="on" title="The NPCs and the boss the game places in this room, in their idle animation">Actors</button>
+  <button id="tSkel" title="Show the model's bones">Skeleton</button>
+  <button id="tInPlace" title="Keep the model on one spot while it animates, instead of letting the animation carry it across the ground. The game draws every monster this way.">In place</button>
+  <button id="frameBtn" title="Fit the model or room in the view">Frame</button>
+  <button id="tTransparent" title="No background, so Save PNG saves a picture with a transparent background">Transparent</button>
   <input id="bgColor" type="color" value="#13171c" title="Background colour" aria-label="Background colour">
-  <div id="texBar"><button id="exportWhole">Export all textures</button><button id="exportFolder">Export this folder</button></div>
-  <button id="savePng">Save PNG</button>
+  <div id="texBar"><button id="exportWhole" title="Every texture of the game, as PNGs in their folders">Export all textures</button><button id="exportFolder" title="The textures of the folder that is open, as PNGs">Export this folder</button></div>
+  <button id="savePng" title="Save the view as a picture">Save PNG</button>
   <button id="exportGlb" title="A model: its skeleton and every animation. A room: its geometry, with doors and entrances as named points. For Blender and most 3D tools.">Export glTF</button>
   <button id="exportObj" title="This pose or room as OBJ, MTL and PNGs in a zip, for tools that take OBJ. No bones, animation or baked lighting.">Export OBJ</button>
 </nav>
@@ -201,24 +201,23 @@ body.bare #view { position:fixed; inset:0; }
 <div id="time">
   <button id="stop" title="Stop, back to frame 0">■</button>
   <button id="play" class="primary">Pause</button>
-  <button id="tLoop" class="on" title="Off: play the animation once, then stop on frame 0">Loop</button>
+  <button id="tLoop" class="on" title="Play the animation again and again. Off: play it once, then go back to frame 0">Loop</button>
   <input id="scrub" type="range" min="0" max="0" value="0" step="1" aria-label="Frame">
   <span id="frameLabel">frame 0 / 0</span>
   <select id="speed" aria-label="Speed"><option value="1">1×</option><option value="0.5">½×</option><option value="0.25">¼×</option><option value="2">2×</option></select>
   <div id="gifBox">
     <select id="gifSize" aria-label="GIF size"><option value="320,240">320 × 240</option><option value="480,360" selected>480 × 360</option><option value="640,480">640 × 480</option></select>
     <label><input id="gifTransparent" type="checkbox"> Transparent</label>
-    <button id="exportGif" title="This animation, one loop at the game's speed">Export GIF</button>
+    <button id="exportGif" title="Save this animation as a GIF: one loop, at the game's speed">Export GIF</button>
   </div>
 </div>
 <aside id="right">
   <div id="tabs" class="tabs">
-    <button id="tabProps" data-tab="props" class="on">Properties</button><button id="tabBones" data-tab="bones">Bones</button><button id="tabDls" data-tab="dls">DLs</button><button data-tab="tex">Textures</button><button id="tabEdits" data-tab="edits">Edits</button>
+    <button id="tabProps" data-tab="props" class="on" title="Where this model or room is stored in the ROM, and details of its animation">Info</button><button id="tabBones" data-tab="bones" title="The model's skeleton">Bones</button><button id="tabDls" data-tab="dls" title="Draw one of the model's display lists alone: the lists of drawing commands that draw its parts">Display lists</button><button data-tab="tex" title="The textures of what is on view: save, replace and recolour them">Textures</button><button id="tabEdits" data-tab="edits" title="Everything you've changed, your working folder, and building">Edits</button>
   </div>
   <div id="panel-props" class="panel on">
-    <h3>Info</h3>
     <dl id="props"></dl>
-    <div id="mapHelp"><h3>Controls</h3><p>Drag to orbit, right-drag or Shift-drag to pan, scroll to zoom. W, A, S, D or the arrow keys fly the camera, E or Space up, Q or C down, hold Shift to go faster.</p></div>
+    <div id="mapHelp"><h3>Controls</h3><p>Drag to orbit, right-drag or Shift-drag to pan, and scroll to zoom. To fly, use W, A, S, D or the arrow keys, E or Space to go up, Q or C to go down, and hold Shift to go faster.</p></div>
   </div>
   <div id="panel-bones" class="panel">
     <p class="hint">Click a bone to highlight it on the skeleton.</p>
@@ -237,17 +236,17 @@ body.bare #view { position:fixed; inset:0; }
     <h3>Working folder</h3>
     <p class="hint" id="workInfo"></p>
     <div class="btnrow"><button id="workChoose">Choose folder</button><button id="workReconnect" hidden>Reconnect</button><button id="workLeave" hidden>Stop using it</button></div>
-    <h3>Replaced textures</h3>
+    <h3>Your edits</h3>
     <p id="editNote"></p>
     <div id="editList"></div>
-    <div class="btnrow"><button id="addFolder" title="A folder of edited PNGs with the names Export gave them">Add a folder</button><button id="addFiles" title="Edited PNGs, or a zip of them, with the names Export gave them">Add files or a zip</button></div>
-    <label class="check"><input id="optPreview" type="checkbox" checked> Show them on the models</label>
-    <label class="check" title="Otherwise a colour not in a texture's palette moves to the nearest one, and the report says how many did"><input id="optStrict" type="checkbox"> Stop on new colours</label>
-    <label class="check" title="The same picture can be stored in more than one place. Otherwise only the one you replaced changes, and the report lists the others"><input id="optCopies" type="checkbox"> Also change identical copies</label>
+    <div class="btnrow"><button id="addFolder" title="Add a whole folder of edited PNGs. Each file must keep the name it was exported with.">Add a folder</button><button id="addFiles" title="Add edited PNGs, or a zip of them. Each file must keep the name it was exported with.">Add files or a zip</button></div>
+    <label class="check" title="Off: the models show the original textures and colours"><input id="optPreview" type="checkbox" checked> Show edits on the models</label>
+    <label class="check" title="A colour-indexed texture (CI4 or CI8) can only use the colours of its palette. Ticked: a PNG with any other colour is refused. Not ticked: each pixel of another colour becomes the nearest palette colour, and the report counts them."><input id="optStrict" type="checkbox"> Refuse colours not in the palette</label>
+    <label class="check" title="The game sometimes stores the same picture in more than one place. Ticked: your edit goes into every copy. Not ticked: only the copy you replaced changes, and the report lists the others."><input id="optCopies" type="checkbox"> Also change identical copies</label>
     <h3 style="margin-top:12px">New ROM</h3>
-    <input id="romStem" type="text" value="my_mod" aria-label="New ROM's name">
-    <div class="btnrow"><button id="buildRom" class="primary" disabled>Build ROM</button><button id="saveReport" disabled>Save report</button></div>
-    <div class="btnrow"><button id="saveSource" disabled title="The same edits as a zip for a clone of the decompilation: each picture whole, in the source's own form, and each colour by the list it stands in">Save for the source</button></div>
+    <input id="romStem" type="text" value="my_mod" aria-label="Name of the new ROM" title="The name of the new ROM, and of the zip that Save for the decompilation makes">
+    <div class="btnrow"><button id="buildRom" class="primary" disabled>Build ROM</button><button id="saveReport" disabled title="Save the build report below as a text file">Save report</button></div>
+    <div class="btnrow"><button id="saveSource" disabled title="For the Eltale Monsters decompilation: save these edits as a zip for your clone of its source. The zip's READ ME explains how python/apply_to_source.py puts them in.">Save for the decompilation</button></div>
     <pre id="report"></pre>
   </div>
   <input id="replaceInput" type="file" accept=".png" hidden>
@@ -266,22 +265,24 @@ body.bare #view { position:fixed; inset:0; }
 </div></div>
 <div id="help" hidden><div role="dialog" aria-label="How this works">
   <h2>How this works</h2>
-  <p>Everything happens in this page, on your computer. Your ROM is never changed and never leaves it.</p>
+  <p>Everything happens in this page, on your computer. Your ROM is never changed and never leaves your computer.</p>
   <h3>Look around</h3>
-  <p><b>Models</b> has Brian, monsters, bosses and NPCs with their animations. <b>Maps</b> has every room with its doors, actors and sky. Drag to orbit, right-drag or Shift-drag to pan, scroll to zoom. W, A, S, D or the arrow keys fly, E up, Q down, hold Shift to go faster.</p>
+  <p><b>Models</b> has Brian, the monsters, the bosses and the NPCs, with their animations. <b>Maps</b> has every room, with its doors, its people and its sky. The search box finds characters, maps and textures by name, place, file name or ROM offset.</p>
+  <p>Drag to orbit, right-drag or Shift-drag to pan, and scroll to zoom. To fly, use W, A, S, D or the arrow keys, E or Space to go up, Q or C to go down, and hold Shift to go faster.</p>
   <h3>Change a texture</h3>
   <ol>
     <li>Pick a model or room, and open the <b>Textures</b> tab on the right.</li>
-    <li>Save one texture, or <b>Export all</b> of them, and paint on the copy. Keep its width and height.</li>
-    <li>Click the texture and press <b>Replace</b>, or drop your PNG on it. The model changes at once.</li>
+    <li>Save one texture, or <b>Export all</b> of them, and paint on your copy in any image editor. Keep its width and height.</li>
+    <li>Click the texture and press <b>Replace</b>, or drop your PNG onto it. The model changes straight away.</li>
     <li>Press <b>Build ROM</b>. You get a new ROM to play.</li>
   </ol>
   <h3>Change a colour</h3>
-  <p>Some textures are grey, and the game colours them. Click one on its model: the Textures tab shows its colours, and you can pick new ones.</p>
-  <h3>What a change reaches</h3>
-  <p>Many pictures and colours are shared. The Textures tab says by whom, and the page asks first when a change would show on more than the one picture or person.</p>
+  <p>Some textures are greyscale, and the game colours them as it draws them. Open a model, and click one of its grey textures in the Textures tab: it shows the colours the game uses for it, and you can pick new ones.</p>
+  <h3>Shared textures and colours</h3>
+  <p>The game reuses much of its art. The Textures tab shows what uses a texture or colour. If a change would show on more than the one character or picture you're working on, the page lists everything it affects and asks you to confirm first.</p>
   <h3>Your work</h3>
-  <p>The <b>Edits</b> tab lists everything you've changed. Choose a working folder there to keep your work as files on your computer; otherwise it stays in this browser. The <b>Textures</b> tab on the left has every texture, including the font and menus. <b>Save for the source</b> is for people who build the game from its decompilation.</p>
+  <p>The <b>Edits</b> tab lists everything you've changed. Choose a working folder there to keep your work as files on your computer; otherwise it stays in this browser. The <b>Textures</b> tab on the left has every texture of the game, including the font and the menus.</p>
+  <p>If you build the game from the Eltale Monsters decompilation, <b>Open catalogue</b> opens the ROMs you build, and <b>Save for the decompilation</b> moves your edits into its source. The README explains both.</p>
   <button id="helpClose" class="primary">Close</button>
 </div></div>
 <script src="tool/catalogue_jp.js"></script>

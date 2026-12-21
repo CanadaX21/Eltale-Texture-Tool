@@ -146,26 +146,26 @@
             let ask = false;
             for (const p of reach.pictures) {
                 for (const e of p.owners) things.add(keyOf(e));
-                if (p.owners.length > 4) everyone.push({ title: p.id === own ? `All ${p.owners.length} that share it` : `All ${p.owners.length} of ${short(p)}`, names: p.owners.map(label) });
+                if (p.owners.length > 4) everyone.push({ title: p.id === own ? `All ${p.owners.length} that use it` : `All ${p.owners.length} that use ${short(p)}`, names: p.owners.map(label) });
                 if (p.id === own) {
-                    if (p.owners.length > 1) { ask = true; lines.push(`It is shared by ${whom(p.owners)}. All of them change.`); }
+                    if (p.owners.length > 1) { ask = true; lines.push(`Used by ${whom(p.owners)}. The change shows on all of them.`); }
                 } else if (p.asset.kind === 'texture' || p.asset.kind === 'palette') {
                     if (own) ask = true;
                     const w = whom(p.owners);
-                    lines.push(`${own ? 'It also changes' : 'It changes'} ${short(p)}${w ? ', of ' + w : ''}.`);
+                    lines.push(`${own ? 'It also changes' : 'It changes'} ${short(p)}${w ? ', used by ' + w : ''}.`);
                 }
                 // drawn by code, or by what the index does not follow: it cannot be told by whom, and what lies there is there because several use it
                 if (!p.owners.length && p.file && p.file.path.includes('/shared/')) {
                     ask = true;
-                    lines.push(`The decompilation's index does not say who shows ${p.id === own ? 'it' : short(p)}. It lies among what several share, so it may show in more than one place.`);
+                    lines.push(`The decompilation's index doesn't say who shows ${p.id === own ? 'this texture' : short(p)}. It is stored among shared art, so it may show in more than one place.`);
                 }
                 for (const r of p.past) {
                     ask = true;
-                    lines.push(`${listed(r.owners.map(label)) || r.symbol} ${r.owners.length > 1 ? 'show' : 'shows'} it as well: the game's list ${r.symbol} reads on into ${p.id === own ? 'it' : short(p)} from the picture before.`);
+                    lines.push(`It also shows on ${listed(r.owners.map(label)) || 'whatever draws ' + r.symbol}: the game's display list ${r.symbol} reads past the end of the texture stored before ${p.id === own ? 'this one' : short(p)}.`);
                 }
             }
             if (!own && things.size > 1) ask = true;
-            if (reach.rest.length) lines.push(`${reach.rest.length} of its bytes lie outside every picture that the decompilation holds.`);
+            if (reach.rest.length) lines.push(`${reach.rest.length} of the changed bytes lie outside every texture and palette in the decompilation\'s catalogue.`);
             return { lines, ask, things: things.size, everyone };
         }
     }

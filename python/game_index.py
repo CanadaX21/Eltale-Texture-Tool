@@ -115,17 +115,17 @@ class Index:
         for p in pictures:
             if p['id'] == own:
                 if len(p['owners']) > 1:
-                    out.append('It is shared by %s. All of them change.' % whom(p['owners']))
+                    out.append('Used by %s. The change shows on all of them.' % whom(p['owners']))
             else:
                 w = whom(p['owners'])
-                out.append('%s %s%s.' % ('It also changes' if own else 'It changes', short(p), ', of ' + w if w else ''))
+                out.append('%s %s%s.' % ('It also changes' if own else 'It changes', short(p), ', used by ' + w if w else ''))
             if not p['owners'] and p['file'] and '/shared/' in p['file']['path']:
-                out.append("The decompilation's index does not say who shows %s. It lies among what several share, so it may show in more than one place."
-                           % ('it' if p['id'] == own else short(p)))
+                out.append("The decompilation's index doesn't say who shows %s. It is stored among shared art, so it may show in more than one place."
+                           % ('this texture' if p['id'] == own else short(p)))
             for r in p['past']:
-                out.append("%s %s it as well: the game's list %s reads on into %s from the picture before."
-                           % (listed([self.label(e) for e in r['owners']]) or r['symbol'], 'show' if len(r['owners']) > 1 else 'shows', r['symbol'],
-                              'it' if p['id'] == own else short(p)))
+                out.append("It also shows on %s: the game's display list %s reads past the end of the texture stored before %s."
+                           % (listed([self.label(e) for e in r['owners']]) or 'whatever draws ' + r['symbol'], r['symbol'],
+                              'this one' if p['id'] == own else short(p)))
         if rest:
-            out.append('%d of its bytes lie outside every picture that the decompilation holds.' % len(rest))
+            out.append('%d of the changed bytes lie outside every texture and palette in the decompilation\'s catalogue.' % len(rest))
         return out

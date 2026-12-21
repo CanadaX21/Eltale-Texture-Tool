@@ -1,4 +1,4 @@
-"""Put edits that the Eltale Texture Tool saved for the source ("Save for the source") into a clone of the decompilation.
+"""Put edits that the Eltale Texture Tool saved for the decompilation ("Save for the decompilation") into a clone of the decompilation.
 
     python3 apply_to_source.py EDITS.zip [--source CLONE] [--check]
 
@@ -101,7 +101,7 @@ def load_edits(path):
                     raise Stop('%s in the zip is too large to be an edit' % shown(name))
                 return z.read(name)
             except KeyError:
-                raise Stop('the zip has no %s: is it one that "Save for the source" made?' % shown(name))
+                raise Stop('the zip has no %s: is it one that "Save for the decompilation" made?' % shown(name))
             except (zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError, EOFError) as e:
                 raise Stop('%s in the zip is damaged: %s' % (shown(name), e))
         try:
@@ -109,7 +109,7 @@ def load_edits(path):
         except (ValueError, RecursionError):
             raise Stop('%s in the zip is damaged' % LIST)
         if not isinstance(e, dict) or e.get('what') != WHAT:
-            raise Stop('the zip\'s %s is not a list of edits for the source' % LIST)
+            raise Stop('the zip\'s %s is not a list of edits for the decompilation' % LIST)
         if e.get('version') != VERSION:
             raise Stop('these edits are of version %s, and this script reads version %d: use the one that came with the tool that made them' % (shown(e.get('version')), VERSION))
         pics, cols, left, base = e.get('pictures'), e.get('colours'), e.get('not_carried'), e.get('made_from')
@@ -219,11 +219,11 @@ class Clone:
     def __init__(self):
         for need in (CONVERTER, KEEPER, 'eltail.jp.yaml'):
             if not os.path.isfile(need):
-                raise Stop('%s is no clone of the decompilation (it has no %s): run this in the clone\'s folder, or give it with --source' % (os.getcwd(), need))
+                raise Stop('%s is not a clone of the decompilation (it has no %s): run this in your clone\'s folder, or give its path with --source' % (os.getcwd(), need))
         if os.path.exists(RUNNING):
             raise Stop('the clone\'s last ./configure was cut off (%s is still there): run it again first' % RUNNING)
         if not os.path.isfile(STATE):
-            raise Stop('the clone has no %s: run ./configure in it first, with version 1.0 of the source as released on 2026-12-19 or a later one' % STATE)
+            raise Stop('the clone has no %s: run ./configure in it first, with version 1.0 of the decompilation, released on 2026-12-19, or a later one' % STATE)
         sys.path.insert(0, os.path.abspath('tools'))
         sys.dont_write_bytecode = True
         self.conv, self.keeper = importlib.import_module('image_converter'), importlib.import_module('asset_patches')
@@ -328,7 +328,7 @@ def plan_colours(clone, ident, cs, made_from):
     """the same for all the colours of one display list"""
     f = clone.file(ident, cs[0]['path'])
     if not f.endswith(LISTS):
-        raise Stop('%s is no display list' % f)
+        raise Stop('%s is not a display list' % f)
     seen, want = cs[0]['in_list'], {c['number']: c for c in cs}
     if any(c['in_list'] != seen for c in cs):
         raise Stop('the zip\'s colours of %s do not agree with each other: it is damaged' % f)
@@ -392,7 +392,7 @@ def make_plan(clone, edits, pngs):
         else:
             done.append(f)
     if wrong:
-        raise Stop('%d thing(s) in the way:\n  - %s' % (len(wrong), '\n  - '.join(wrong)))
+        raise Stop('%d problem(s) stop this run:\n  - %s' % (len(wrong), '\n  - '.join(wrong)))
     return todo, done
 
 
@@ -557,9 +557,9 @@ def put_back(ours, rows, folders):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('edits', help='the zip that "Save for the source" made')
+    ap.add_argument('edits', help='the zip that "Save for the decompilation" made in the Texture Tool')
     ap.add_argument('--source', default='.', help='your clone of the decompilation (default: this folder)')
-    ap.add_argument('--check', action='store_true', help='only say what it would do')
+    ap.add_argument('--check', action='store_true', help='only say what it would do, and change nothing')
     a = ap.parse_args()
     sys.stdout.reconfigure(errors='replace')
     try:
@@ -582,7 +582,7 @@ def main():
         with contextlib.nullcontext() if a.check else alone():
             todo, done = make_plan(clone, edits, pngs)
             for n in edits['not_carried']:
-                print('NOT IN THESE EDITS: %s: %s' % (shown(n.get('what')), shown(n.get('why'))))
+                print('NOT CARRIED OVER (make this change in the source by hand): %s: %s' % (shown(n.get('what')), shown(n.get('why'))))
             for f in sorted(done):
                 print('%s: has this edit already' % f)
             for f in sorted(todo):
@@ -603,13 +603,13 @@ def main():
     except OSError as e:
         raise SystemExit('%s\nNothing was changed.' % e)
     except (AttributeError, TypeError, ImportError) as e:
-        raise SystemExit('This clone\'s tools are not ones that this script knows (%s). It knows version 1.0 of the source, as released on 2026-12-19. Nothing was changed.' % e)
+        raise SystemExit('This clone\'s tools are not ones that this script knows (%s). It knows version 1.0 of the decompilation, released on 2026-12-19. Nothing was changed.' % e)
     print('\n%d file(s) changed and kept in %s/, so that ./configure puts them back.' % (len(todo), KEPT))
     if safe:
         print('Your own versions of what it replaced, and of the changes you had kept for it, are in %s' % os.path.abspath(safe))
-    print('Build:\n  ninja                                       (it ends with FAILED: the ROM is no longer the original)\n  python3 tools/n64crc.py build/eltail.jp.z64')
+    print('To build the changed ROM:\n  ninja                                       (it ends with FAILED, because the ROM no longer matches the original: that is expected)\n  python3 tools/n64crc.py build/eltail.jp.z64     (updates the checksum in the ROM header)')
     if edits.get('builds'):
-        print('If your clone holds nothing but what the ROM you had open in the tool held, and these edits, the ROM is the one the tool builds:\n  SHA-1 %s' % edits['builds'])
+        print('If your clone holds nothing but what the ROM you had open in the tool held, plus these edits, it builds the same ROM as the tool:\n  SHA-1 %s' % edits['builds'])
 
 
 if __name__ == '__main__':

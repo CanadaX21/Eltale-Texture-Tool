@@ -26,7 +26,7 @@ def identify(rom):
 
 def not_original(path, rom):
     return ('"%s" is not the original Japanese ROM of Eltale Monsters (expected SHA-1 %s, this file is %s). A different dump or an already patched ROM has '
-            'different contents, so the addresses here would be wrong. A ROM a decomp build wrote opens with the catalogue that build wrote (--catalogue). '
+            'different contents, so the addresses here would be wrong. For a ROM you built from the decompilation, give the catalogue your build wrote with --catalogue. '
             'Nothing was written.' % (path, JP_SHA1, hashlib.sha1(rom).hexdigest()))
 
 
@@ -122,7 +122,7 @@ def export(rom, out, catalogue=None, sheets=True, over_export=False):
         f.write('%d files in %d folders:\n' % (len(records), len(folders)))
         for k, v in collections.Counter(t['definition'] for t in records).most_common():
             f.write('  %5d  %s\n' % (v, k))
-        f.write('\nNot exported, because this catalogue and ROM can\'t serve their definitions: %d\n' % len(unavailable))
+        f.write('\nNot exported, because they are not available in this build: %d\n' % len(unavailable))
         for name, why in unavailable:
             f.write('  %s: %s\n' % (name, why))
         sup = [t for t in records if t['definition'] == 'supplement']
@@ -134,11 +134,11 @@ def export(rom, out, catalogue=None, sheets=True, over_export=False):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('rom', nargs='?', help='your original Japanese ROM (.z64, .v64 or .n64), or a ROM a decomp build wrote, with --catalogue')
+    ap.add_argument('rom', nargs='?', help='your original Japanese ROM (.z64, .v64 or .n64), or a ROM you built from the decompilation (with --catalogue)')
     ap.add_argument('--out', help='the folder to write (default: exported_textures)')
     ap.add_argument('--overwrite', action='store_true', help='write over an earlier export. Any edits made inside it are lost')
     ap.add_argument('--no-sheets', action='store_true')
-    ap.add_argument('--catalogue', help='the catalogue a decomp build wrote, for the ROM that build wrote')
+    ap.add_argument('--catalogue', help='the catalogue your decompilation build wrote (build/eltail.jp.catalogue.json), for the ROM it built')
     a = ap.parse_args()
     if not a.rom:
         raise SystemExit('Give the path to your original Japanese ROM:  python export_textures.py "my rom.z64"')
@@ -158,7 +158,7 @@ def main():
     for w in build['warnings']:
         print('Note: ' + w)
     if unavailable:
-        print('%d definitions this catalogue and ROM can\'t serve were left out: see coverage.txt' % len(unavailable))
+        print('%d textures not available in this build were left out: see coverage.txt' % len(unavailable))
     print('Copy the ones you want to change into a folder of your own and edit them there, keeping the same width and height, then:')
     print('  python import_textures.py my_folder --rom "%s"%s --out my_mod.z64' % (a.rom, ' --catalogue "%s"' % a.catalogue if a.catalogue else ''))
 

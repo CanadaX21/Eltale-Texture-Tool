@@ -637,11 +637,11 @@
         plain: { geom: 0x2004, omH: 0x182C00, omL: 0x0F0A4000, combine: [0x12FE25, 0xFFFFF3F9], prim: [255, 255, 255, 255], env: [0, 0, 0, 180], tex: { on: 1, tile: 0, ss: 0x8000, st: 0x8000 } },
         lit: { geom: 0x30205, omH: 0x182C00, omL: 0xC8112038, combine: [0x127EC5, 0xFFFFF238], prim: [255, 255, 255, 255], env: [0, 0, 0, 180], tex: { on: 1, tile: 0, ss: 0x8000, st: 0x8000 } },
         prop: { geom: 0x30205, omH: 0x18AC00, omL: 0xC8113078, combine: [0x127FFF, 0xFFFFF238], prim: [255, 255, 255, 255], env: [0, 0, 0, 180], tex: { on: 1, tile: 0, ss: 0x8000, st: 0x8000 } },
-        // DrawMapBillboards: G_RM_PASS with G_RM_AA_ZB_XLU_SURF2; the scrolling props G_RM_FOG_SHADE_A with it and their own combine.
+        // DrawMapTranslucent: G_RM_PASS with G_RM_AA_ZB_XLU_SURF2; the scrolling props G_RM_FOG_SHADE_A with it and their own combine.
         billboard: { geom: 0x32205, omH: 0x182C00, omL: 0x0C1849D8, combine: [0x327EC5, 0xFFFFFA38], prim: [255, 255, 255, 255], env: [0, 0, 0, 255], tex: { on: 1, tile: 0, ss: 0x8000, st: 0x8000 } },
         scrolling: { geom: 0x32205, omH: 0x182C00, omL: 0xC81049D8, combine: [0x121A04, 0xFFFFFFF8], prim: [255, 255, 255, 255], env: [0, 0, 0, 255], tex: { on: 1, tile: 0, ss: 0x8000, st: 0x8000 } },
     };
-    // DrawMapBillboards' scrolling props, by kind - 0x40: the texture (RGBA16, 32 wide) and its height. A code fact, the code's own: its
+    // DrawMapTranslucent's scrolling props, by kind - 0x40: the texture (RGBA16, 32 wide) and its height. A code fact, the code's own: its
     // function statics sTextures and sHeights (src/world/map.c), which the catalogue cannot name (a function's statics have no symbol in
     // the build). The textures are found by their names, where this build's catalogue puts them.
     const SCROLL_TEXTURE_NAMES = ['gGameplayCommonTex_093B0', 'gGameplayCommonTex_0A3B0', 'gMap32Tex_18', 'gMap17Tex_06', 'gMap27Tex_17'];
@@ -1124,7 +1124,7 @@
             }
         }
 
-        /** DrawMapBillboards' gDPLoadTextureTile + gDPSetTileSize for a scrolling prop (at rest: the scroll at 0). */
+        /** DrawMapTranslucent's gDPLoadTextureTile + gDPSetTileSize for a scrolling prop (at rest: the scroll at 0). */
         loadScrollTexture(addr, height) {
             this.timg = { fmt: 0, siz: 2, width: 32, addr };
             const set = (t, uls, ult, lrs, lrt) => Object.assign(t, { fmt: 0, siz: 2, line: 8, tmem: 0, pal: 0, cms: 0, cmt: 0, masks: 5, maskt: height === 32 ? 5 : 6, shifts: 0, shiftt: 0, uls, ult, lrs, lrt });
